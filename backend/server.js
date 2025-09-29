@@ -1,0 +1,110 @@
+require("dotenv").config();
+const express = require("express");
+const connectDB = require("./config/db");
+
+const passport = require("passport");
+require("./config/passport");
+
+const app = express();
+
+// Middleware
+app.use(express.json());
+app.use("/uploads", express.static("uploads"));
+app.use(passport.initialize());
+
+// Connect to MongoDB
+connectDB();
+
+// Users route for chat list (must be after app is defined)
+app.use("/api/users", require("./routes/userRoutes"));
+
+// Routes
+app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/posts", require("./routes/postRoutes"));
+app.use("/api/stories", require("./routes/storyRoutes"));
+app.use("/api/messages", require("./routes/messageRoutes"));
+app.use("/api/rooms", require("./routes/roomRoutes"));
+
+// Basic route
+app.get("/", (req, res) => {
+  res.send("API is running");
+});
+
+const http = require("http");
+const { Server } = require("socket.io");
+const Room = require("./models/Room");
+const Message = require("./models/Message");
+const jwt = require("jsonwebtoken");
+const User = require("./models/User");
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST"],
+  },
+});
+
+// Socket.io authentication middleware
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error("No token"));
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.userId);
+    if (!user) return next(new Error("User not found"));
+    socket.user = user;
+    next();
+  } catch (err) {
+    next(new Error("Authentication error"));
+  }
+});
+
+io.on("connection", (socket) => {
+  // Join room
+  socket.on("join_room", async ({ roomId }) => {
+    socket.join(roomId);
+    socket.to(roomId).emit("user_joined", { userId: socket.user._id });
+  });
+
+  // Send message
+  socket.on("send_message", async ({ roomId, text }) => {
+    const message = new Message({
+      senderId: socket.user._id,
+      groupId: roomId,
+      text,
+    });
+    await message.save();
+    io.to(roomId).emit("receive_message", message);
+  });
+
+  // Code update (collaborative editor)
+  socket.on("code_update", async ({ roomId, code }) => {
+    const room = await Room.findOne({ roomId });
+    if (room) {
+      room.currentCode = code;
+      await room.save();
+      socket.to(roomId).emit("code_update", { code });
+    }
+  });
+
+  // Grant/revoke access
+  socket.on("grant_access", async ({ roomId, userId, canEdit }) => {
+    const room = await Room.findOne({ roomId });
+    if (room && room.adminId.toString() === socket.user._id.toString()) {
+      const accessEntry = room.access.find(
+        (a) => a.userId.toString() === userId
+      );
+      if (accessEntry) {
+        accessEntry.canEdit = canEdit;
+      } else {
+        room.access.push({ userId, canEdit });
+      }
+      await room.save();
+      io.to(roomId).emit("access_updated", { userId, canEdit });
+    }
+  });
+});
+
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, () => console.log(`Server running on port ${PORT}`));

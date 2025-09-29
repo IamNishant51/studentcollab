@@ -1,0 +1,104 @@
+import React, { useContext } from "react";
+import Navbar from "../components/Navbar";
+import Sidebar from "../components/Sidebar";
+import PostCard from "../components/PostCard";
+import StoryCard from "../components/StoryCard";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
+import { AuthContext } from "../context/AuthContext";
+
+const Feed = () => {
+  const { token } = useContext(AuthContext);
+  const queryClient = useQueryClient();
+
+  // Fetch posts
+  const { data: postsData, refetch: refetchPosts } = useQuery({
+    queryKey: ["posts"],
+    queryFn: async () => {
+      const res = await axios.get("/api/posts", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return res.data;
+    },
+  });
+  const posts = Array.isArray(postsData) ? postsData : [];
+
+  // Fetch stories
+  const { data: storiesData } = useQuery({
+    queryKey: ["stories"],
+    queryFn: async () => {
+      const res = await axios.get("/api/stories", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return res.data;
+    },
+  });
+  const stories = Array.isArray(storiesData) ? storiesData : [];
+
+  // Handlers
+  const handleLike = async (postId) => {
+    await axios.post(
+      `/api/posts/${postId}/like`,
+      {},
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    refetchPosts();
+  };
+  const handleComment = (postId) => {
+    // Open comment modal or section (to implement)
+  };
+  const handleShare = async (postId) => {
+    await axios.post(
+      `/api/posts/${postId}/share`,
+      {},
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    refetchPosts();
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-900 text-white flex">
+      <Sidebar />
+      <div className="flex-1 ml-0 md:ml-56">
+        <Navbar />
+        <div className="flex flex-col items-center pt-8">
+          <h1 className="text-3xl font-bold mb-6">StudentCollab Feed</h1>
+          {/* Stories section */}
+          <div className="w-full max-w-2xl mb-6">
+            <div className="flex space-x-4 overflow-x-auto pb-2">
+              {stories.length === 0 && (
+                <div className="w-20 h-20 bg-gray-700 rounded-full flex items-center justify-center text-2xl font-bold">
+                  S
+                </div>
+              )}
+              {stories.map((story) => (
+                <StoryCard key={story._id} story={story} />
+              ))}
+            </div>
+          </div>
+          {/* Posts section */}
+          <div className="w-full max-w-2xl space-y-6">
+            {posts.length === 0 && (
+              <div className="text-gray-400 text-center">No posts yet.</div>
+            )}
+            {posts.map((post) => (
+              <PostCard
+                key={post._id}
+                post={post}
+                onLike={handleLike}
+                onComment={handleComment}
+                onShare={handleShare}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Feed;
