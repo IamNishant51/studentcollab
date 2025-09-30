@@ -59,10 +59,26 @@ const Chat = () => {
   const sendMessage = async (e) => {
     e.preventDefault();
     if (!input.trim() || !activeChat) return;
-    socket.emit("send_message", {
-      roomId: activeChat._id,
-      text: input,
-    });
+    // If activeChat is a user (not a group/room), use REST API
+    if (!activeChat.isRoom && !activeChat.isGroup) {
+      // Direct user-to-user message
+      try {
+        const res = await axios.post(
+          "/api/messages/send",
+          { receiverId: activeChat._id, text: input },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        setMessages((prev) => [...prev, res.data]);
+      } catch (err) {
+        // Optionally show error
+      }
+    } else {
+      // Group/room chat via socket
+      socket.emit("send_message", {
+        roomId: activeChat._id,
+        text: input,
+      });
+    }
     setInput("");
   };
 

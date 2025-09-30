@@ -42,6 +42,17 @@ router.get("/:id/follow-status", auth, userController.getFollowStatus);
 router.get("/:id", auth, userController.getUserProfile);
 
 // Follow a user
+
+// Utility to ensure followers/following are always populated with user objects
+async function getPopulatedUser(userId) {
+  const User = require("../models/User");
+  return await User.findById(userId)
+    .select("_id username email profilePic bio skills followers following")
+    .populate({ path: "followers", select: "_id username profilePic" })
+    .populate({ path: "following", select: "_id username profilePic" });
+}
+
+// Follow a user and return updated user with populated followers/following
 router.post("/:id/follow", auth, async (req, res) => {
   try {
     const userId = req.user._id;
@@ -59,13 +70,17 @@ router.post("/:id/follow", auth, async (req, res) => {
     target.followers.push(userId);
     await user.save();
     await target.save();
-    res.json({ message: "Followed" });
+    // Always return fully populated user object
+    const updatedUser = await getPopulatedUser(userId);
+    res.json({ message: "Followed", user: updatedUser });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
 // Unfollow a user
+
+// Unfollow a user and return updated user with populated followers/following
 router.post("/:id/unfollow", auth, async (req, res) => {
   try {
     const userId = req.user._id;
@@ -83,7 +98,9 @@ router.post("/:id/unfollow", auth, async (req, res) => {
     );
     await user.save();
     await target.save();
-    res.json({ message: "Unfollowed" });
+    // Always return fully populated user object
+    const updatedUser = await getPopulatedUser(userId);
+    res.json({ message: "Unfollowed", user: updatedUser });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

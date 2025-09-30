@@ -31,6 +31,9 @@ const Navbar = () => {
           <Link to="/" className="hover:text-blue-300">
             Home
           </Link>
+          <Link to="/feed" className="hover:text-blue-300">
+            Feed
+          </Link>
           <Link to="/chat" className="hover:text-blue-300">
             Messages
           </Link>

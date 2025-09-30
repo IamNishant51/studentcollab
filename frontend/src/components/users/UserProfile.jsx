@@ -53,9 +53,19 @@ const UserProfile = ({ user, onFollow, onMessage, isFollowing, isSelf }) => {
             <h2 className="text-lg font-bold text-[#58a6ff] mb-2">Followers</h2>
             <ul className="divide-y divide-[#21262d] max-h-60 overflow-y-auto">
               {user.followers && user.followers.length > 0 ? (
-                user.followers.map((f, i) => (
-                  <li key={f._id || f} className="py-2 text-white font-mono">
-                    {f.username || f}
+                user.followers.map((f) => (
+                  <li key={f._id || f} className="py-2 flex items-center gap-3">
+                    <img
+                      src={f.profilePic || "/default-avatar.svg"}
+                      alt="avatar"
+                      className="w-8 h-8 rounded-full object-cover border border-[#58a6ff]"
+                      style={{ minWidth: 32 }}
+                    />
+                    <span className="text-white font-mono">
+                      {typeof f === "object" && f.username
+                        ? f.username
+                        : "Unknown User"}
+                    </span>
                   </li>
                 ))
               ) : (

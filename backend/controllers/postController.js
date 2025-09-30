@@ -1,3 +1,49 @@
+// Edit a post
+exports.editPost = async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    if (post.author.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Not authorized" });
+    }
+    const { content, codeSnippet } = req.body;
+    let image = post.image;
+    if (req.file) {
+      // Upload new image to ImageKit
+      const fs = require("fs");
+      const imagekit = require("../utils/imagekit");
+      const fileBuffer = fs.readFileSync(req.file.path);
+      const uploadResponse = await imagekit.upload({
+        file: fileBuffer,
+        fileName: req.file.filename,
+      });
+      image = uploadResponse.url;
+      fs.unlinkSync(req.file.path);
+    }
+    post.content = content;
+    post.codeSnippet = codeSnippet;
+    post.image = image;
+    await post.save();
+    res.json(post);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// Delete a post
+exports.deletePost = async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    if (post.author.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Not authorized" });
+    }
+    await post.deleteOne();
+    res.json({ message: "Post deleted" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
 // Get all posts
 exports.getPosts = async (req, res) => {
   try {
