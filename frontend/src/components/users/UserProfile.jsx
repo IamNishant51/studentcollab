@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 
 const UserProfile = ({ user, onFollow, onMessage, isFollowing, isSelf }) => {
+  const [showFollowers, setShowFollowers] = useState(false);
   if (!user) return null;
   return (
     <div className="bg-[#161b22] p-4 rounded shadow-lg w-full max-w-md mx-auto mt-4">
@@ -13,6 +14,57 @@ const UserProfile = ({ user, onFollow, onMessage, isFollowing, isSelf }) => {
           <div className="text-xs text-[#8b949e]">{user.email}</div>
         </div>
       </div>
+      {/* Followers/Following counts */}
+      <div className="flex gap-6 mt-2 text-sm">
+        <button
+          className="text-[#58a6ff] hover:underline focus:outline-none"
+          onClick={() => setShowFollowers(true)}
+        >
+          Followers: {user.followers?.length || 0}
+        </button>
+        <span className="text-[#8b949e]">
+          Following: {user.following?.length || 0}
+        </span>
+      </div>
+      {/* Followers Modal */}
+      {showFollowers && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
+          <div className="bg-[#161b22] rounded-lg shadow-lg p-6 w-full max-w-xs relative">
+            <button
+              className="absolute top-2 right-2 text-white bg-gray-700 hover:bg-gray-600 rounded-full p-1"
+              onClick={() => setShowFollowers(false)}
+              title="Close"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+                className="w-5 h-5"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+            <h2 className="text-lg font-bold text-[#58a6ff] mb-2">Followers</h2>
+            <ul className="divide-y divide-[#21262d] max-h-60 overflow-y-auto">
+              {user.followers && user.followers.length > 0 ? (
+                user.followers.map((f, i) => (
+                  <li key={f._id || f} className="py-2 text-white font-mono">
+                    {f.username || f}
+                  </li>
+                ))
+              ) : (
+                <li className="py-2 text-[#8b949e]">No followers yet.</li>
+              )}
+            </ul>
+          </div>
+        </div>
+      )}
       {!isSelf && (
         <div className="flex gap-2 mt-2">
           <button

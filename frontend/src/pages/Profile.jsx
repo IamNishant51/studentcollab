@@ -7,6 +7,8 @@ const Profile = () => {
   const { user, token, loading, setUser } = useContext(AuthContext);
   const navigate = useNavigate();
   const [edit, setEdit] = useState(false);
+  const [showFollowers, setShowFollowers] = useState(false);
+  const [showFollowing, setShowFollowing] = useState(false);
   const [form, setForm] = useState({
     username: user?.username || "",
     bio: user?.bio || "",
@@ -105,6 +107,105 @@ const Profile = () => {
           <h2 className="text-2xl font-bold mb-1">{form.username}</h2>
           <div className="text-gray-400 mb-2">{user.email}</div>
         </div>
+        {/* Followers/Following counts */}
+        <div className="flex gap-6 mt-2 text-sm justify-center">
+          <button
+            className="text-blue-400 hover:underline focus:outline-none"
+            onClick={() => setShowFollowers(true)}
+          >
+            Followers: {user.followers?.length || 0}
+          </button>
+          <button
+            className="text-blue-400 hover:underline focus:outline-none"
+            onClick={() => setShowFollowing(true)}
+          >
+            Following: {user.following?.length || 0}
+          </button>
+        </div>
+        {/* Followers Modal */}
+        {showFollowers && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
+            <div className="bg-gray-800 rounded-lg shadow-lg p-6 w-full max-w-xs relative">
+              <button
+                className="absolute top-2 right-2 text-white bg-gray-700 hover:bg-gray-600 rounded-full p-1"
+                onClick={() => setShowFollowers(false)}
+                title="Close"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={2}
+                  stroke="currentColor"
+                  className="w-5 h-5"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+              <h2 className="text-lg font-bold text-blue-400 mb-2">
+                Followers
+              </h2>
+              <ul className="divide-y divide-gray-700 max-h-60 overflow-y-auto">
+                {user.followers && user.followers.length > 0 ? (
+                  user.followers.map((f, i) => (
+                    <li key={f._id || f} className="py-2 text-white font-mono">
+                      {f.username || f}
+                    </li>
+                  ))
+                ) : (
+                  <li className="py-2 text-gray-400">No followers yet.</li>
+                )}
+              </ul>
+            </div>
+          </div>
+        )}
+        {/* Following Modal */}
+        {showFollowing && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
+            <div className="bg-gray-800 rounded-lg shadow-lg p-6 w-full max-w-xs relative">
+              <button
+                className="absolute top-2 right-2 text-white bg-gray-700 hover:bg-gray-600 rounded-full p-1"
+                onClick={() => setShowFollowing(false)}
+                title="Close"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={2}
+                  stroke="currentColor"
+                  className="w-5 h-5"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+              <h2 className="text-lg font-bold text-blue-400 mb-2">
+                Following
+              </h2>
+              <ul className="divide-y divide-gray-700 max-h-60 overflow-y-auto">
+                {user.following && user.following.length > 0 ? (
+                  user.following.map((f, i) => (
+                    <li key={f._id || f} className="py-2 text-white font-mono">
+                      {f.username || f}
+                    </li>
+                  ))
+                ) : (
+                  <li className="py-2 text-gray-400">
+                    Not following anyone yet.
+                  </li>
+                )}
+              </ul>
+            </div>
+          </div>
+        )}
         {edit ? (
           <form onSubmit={handleSave} className="space-y-4">
             <input
