@@ -1,9 +1,11 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useState, useRef } from "react";
 import { AuthContext } from "../context/AuthContext";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
 
 const Profile = () => {
-  const { user, token } = useContext(AuthContext);
+  const { user, token, loading, setUser } = useContext(AuthContext);
+  const navigate = useNavigate();
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState({
     username: user?.username || "",
@@ -11,10 +13,39 @@ const Profile = () => {
     skills: user?.skills?.join(", ") || "",
     profilePic: user?.profilePic || "",
   });
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef();
   const [message, setMessage] = useState("");
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploading(true);
+    const formData = new FormData();
+    formData.append("profilePic", file);
+    try {
+      const res = await axios.post(
+        `/api/users/${user.userId}/upload-profile-pic`,
+        formData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "multipart/form-data",
+          },
+        }
+      );
+      setForm((prev) => ({ ...prev, profilePic: res.data.profilePic }));
+      setUser((prev) => ({ ...prev, profilePic: res.data.profilePic }));
+      setMessage("Profile picture updated!");
+    } catch (err) {
+      setMessage("Image upload failed");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleSave = async (e) => {
@@ -32,6 +63,13 @@ const Profile = () => {
       );
       setMessage("Profile updated!");
       setEdit(false);
+      // Update AuthContext user so changes persist
+      setUser((prev) => ({
+        ...prev,
+        ...res.data,
+        userId: res.data._id,
+        username: res.data.username || res.data.name || "",
+      }));
     } catch (err) {
       setMessage("Update failed");
     }
@@ -46,7 +84,23 @@ const Profile = () => {
           <img
             src={form.profilePic || "/default-avatar.png"}
             alt="avatar"
-            className="w-24 h-24 rounded-full mb-2 object-cover"
+            className="w-24 h-24 rounded-full mb-2 object-cover border-2 border-blue-600"
+          />
+          <button
+            type="button"
+            className="text-xs text-blue-400 hover:underline mb-2"
+            onClick={() => fileInputRef.current && fileInputRef.current.click()}
+            disabled={uploading}
+          >
+            {uploading ? "Uploading..." : "Change Profile Picture"}
+          </button>
+          <input
+            type="file"
+            accept="image/*"
+            ref={fileInputRef}
+            style={{ display: "none" }}
+            onChange={handleFileChange}
+            disabled={uploading}
           />
           <h2 className="text-2xl font-bold mb-1">{form.username}</h2>
           <div className="text-gray-400 mb-2">{user.email}</div>
@@ -60,13 +114,7 @@ const Profile = () => {
               className="w-full p-2 rounded bg-gray-700 text-white"
               placeholder="Username"
             />
-            <input
-              name="profilePic"
-              value={form.profilePic}
-              onChange={handleChange}
-              className="w-full p-2 rounded bg-gray-700 text-white"
-              placeholder="Profile Pic URL"
-            />
+            {/* Profile pic URL input removed, now handled by upload */}
             <textarea
               name="bio"
               value={form.bio}
@@ -96,7 +144,14 @@ const Profile = () => {
                 <span
                   key={skill}
                   className="bg-blue-700 px-3 py-1 rounded-full text-xs cursor-pointer hover:bg-blue-500"
-                  onClick={() => alert("Search for " + skill)}
+                  onClick={() =>
+                    navigate(
+                      `/` +
+                        (skill.trim()
+                          ? `?skill=${encodeURIComponent(skill.trim())}`
+                          : "")
+                    )
+                  }
                 >
                   {skill}
                 </span>

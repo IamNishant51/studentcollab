@@ -17,6 +17,8 @@ connectDB();
 
 // Users route for chat list (must be after app is defined)
 app.use("/api/users", require("./routes/userRoutes"));
+// Profile pic upload route
+app.use("/api/users", require("./routes/userUploadRoutes"));
 
 // Routes
 app.use("/api/auth", require("./routes/authRoutes"));

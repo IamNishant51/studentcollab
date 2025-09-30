@@ -14,4 +14,24 @@ router.get("/", auth, async (req, res) => {
   }
 });
 
+// PUT /api/users/:id - update user profile
+router.put("/:id", auth, async (req, res) => {
+  try {
+    if (req.user._id.toString() !== req.params.id) {
+      return res.status(403).json({ message: "Not authorized" });
+    }
+    const { username, bio, skills, profilePic } = req.body;
+    const user = await require("../models/User")
+      .findByIdAndUpdate(
+        req.params.id,
+        { username, bio, skills, profilePic },
+        { new: true }
+      )
+      .select("-password");
+    res.json(user);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;

@@ -6,10 +6,14 @@ import StoryCard from "../components/StoryCard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { AuthContext } from "../context/AuthContext";
+import { useLocation } from "react-router-dom";
 
 const Feed = () => {
   const { token } = useContext(AuthContext);
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const skillFilter = params.get("skill");
 
   // Fetch posts
   const { data: postsData, refetch: refetchPosts } = useQuery({
@@ -21,7 +25,14 @@ const Feed = () => {
       return res.data;
     },
   });
-  const posts = Array.isArray(postsData) ? postsData : [];
+  let posts = Array.isArray(postsData) ? postsData : [];
+  if (skillFilter) {
+    posts = posts.filter((post) =>
+      Array.isArray(post.author?.skills)
+        ? post.author.skills.includes(skillFilter)
+        : (post.skills || []).includes(skillFilter)
+    );
+  }
 
   // Fetch stories
   const { data: storiesData } = useQuery({
