@@ -6,7 +6,6 @@ const CreatePost = ({ onPost, loading }) => {
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [codeSnippet, setCodeSnippet] = useState("");
-  const [error, setError] = useState("");
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
@@ -27,8 +26,10 @@ const CreatePost = ({ onPost, loading }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    if (!content && !image && !codeSnippet) return;
+    if (!content && !image && !codeSnippet) {
+      toast.error("Post cannot be empty");
+      return;
+    }
     const formData = new FormData();
     formData.append("content", content);
     if (image) formData.append("image", image);
@@ -42,7 +43,6 @@ const CreatePost = ({ onPost, loading }) => {
       });
     } catch (err) {
       const msg = err?.response?.data?.message || "Failed to post. Try again.";
-      setError(msg);
       toast.error(msg);
     }
   };
@@ -50,24 +50,24 @@ const CreatePost = ({ onPost, loading }) => {
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-[#181c24] border border-[#23272f] shadow-lg rounded-2xl p-6 mb-8 w-full max-w-2xl mx-auto flex flex-col gap-4"
+      className="bg-[#23272f] border border-[#30363d] shadow-xl rounded-2xl p-8 mb-10 w-full max-w-2xl mx-auto flex flex-col gap-5"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-4">
         <textarea
-          className="flex-1 p-3 rounded-lg bg-[#23272f] text-white resize-none text-base focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[60px]"
+          className="flex-1 p-4 rounded-xl bg-[#181c24] text-white resize-none text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[60px] border border-[#23272f] placeholder-gray-400 transition"
           rows={3}
-          placeholder="Create a post (text, image, or code)"
+          placeholder="Share something... (text, image, or code)"
           value={content}
           onChange={(e) => setContent(e.target.value)}
         />
-        <label className="cursor-pointer flex flex-col items-center justify-center bg-[#23272f] hover:bg-[#2c313a] text-blue-400 rounded-lg px-3 py-2 transition-colors border border-[#30363d] ml-2">
+        <label className="cursor-pointer flex flex-col items-center justify-center bg-[#181c24] hover:bg-[#23272f] text-blue-400 rounded-xl px-4 py-3 transition-colors border border-[#23272f] ml-2 shadow-sm">
           <svg
             xmlns="http://www.w3.org/2000/svg"
             fill="none"
             viewBox="0 0 24 24"
             strokeWidth={1.5}
             stroke="currentColor"
-            className="w-6 h-6"
+            className="w-7 h-7"
           >
             <path
               strokeLinecap="round"
@@ -99,7 +99,7 @@ const CreatePost = ({ onPost, loading }) => {
           <img
             src={preview}
             alt="preview"
-            className="max-h-56 rounded-lg border border-[#30363d] shadow"
+            className="max-h-56 rounded-xl border border-[#30363d] shadow"
           />
           <button
             type="button"
@@ -125,23 +125,41 @@ const CreatePost = ({ onPost, loading }) => {
         </div>
       )}
       <textarea
-        className="w-full p-3 rounded-lg bg-[#23272f] text-green-300 font-mono resize-none text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+        className="w-full p-4 rounded-xl bg-[#181c24] text-green-300 font-mono resize-none text-base focus:outline-none focus:ring-2 focus:ring-green-500 border border-[#23272f] placeholder-gray-400 transition"
         rows={2}
         placeholder="Optional: Paste code snippet (markdown supported)"
         value={codeSnippet}
         onChange={(e) => setCodeSnippet(e.target.value)}
       />
-      {error && (
-        <div className="text-red-400 text-sm font-semibold mb-2 text-center">
-          {error}
-        </div>
-      )}
       <button
         type="submit"
-        className="bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold py-2 rounded-xl mt-2 shadow-md transition-all disabled:opacity-60"
+        className="bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold py-3 rounded-xl mt-2 shadow-lg transition-all disabled:opacity-60 flex items-center justify-center gap-2"
         disabled={loading}
       >
-        {loading ? "Posting..." : "Post"}
+        {loading ? (
+          <svg
+            className="animate-spin h-5 w-5 text-white"
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+          >
+            <circle
+              className="opacity-25"
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="4"
+            ></circle>
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8v8z"
+            ></path>
+          </svg>
+        ) : (
+          "Post"
+        )}
       </button>
     </form>
   );

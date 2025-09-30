@@ -20,11 +20,11 @@ const Profile = () => {
   });
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef();
-  const [message, setMessage] = useState("");
+  // Removed unused message state
 
   // Edit/delete post handlers
   const [editingPost, setEditingPost] = useState(null);
-  const [deletingPostId, setDeletingPostId] = useState(null);
+  // Removed unused deletingPostId state
 
   const handleEditPost = (post) => {
     setEditingPost(post);
@@ -63,7 +63,6 @@ const Profile = () => {
     }
     const formData = new FormData();
     formData.append("content", editContent);
-    formData.append("codeSnippet", editCode);
     if (editImage) formData.append("image", editImage);
     try {
       await axios.put(`/api/posts/${editingPost._id}`, formData, {
@@ -71,24 +70,21 @@ const Profile = () => {
       });
       toast.success("Post updated!");
       setTimeout(() => window.location.reload(), 1200);
-    } catch (err) {
+    } catch {
       toast.error("Failed to update post");
     }
     setEditingPost(null);
   };
 
   const handleDeletePost = async (post) => {
-    setDeletingPostId(post._id);
     try {
       await axios.delete(`/api/posts/${post._id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       toast.success("Post deleted successfully!");
       setTimeout(() => window.location.reload(), 1200);
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete post");
-    } finally {
-      setDeletingPostId(null);
     }
   };
 
@@ -115,9 +111,9 @@ const Profile = () => {
       );
       setForm((prev) => ({ ...prev, profilePic: res.data.profilePic }));
       setUser((prev) => ({ ...prev, profilePic: res.data.profilePic }));
-      setMessage("Profile picture updated!");
+      toast.success("Profile picture updated!");
     } catch {
-      setMessage("Image upload failed");
+      toast.error("Image upload failed");
     } finally {
       setUploading(false);
     }
@@ -136,7 +132,7 @@ const Profile = () => {
           headers: { Authorization: `Bearer ${token}` },
         }
       );
-      setMessage("Profile updated!");
+      toast.success("Profile updated!");
       setEdit(false);
       // Update AuthContext user so changes persist
       setUser((prev) => ({
@@ -146,14 +142,31 @@ const Profile = () => {
         username: res.data.username || res.data.name || "",
       }));
     } catch {
-      setMessage("Update failed");
+      toast.error("Update failed");
     }
   };
 
-  if (!user) return <div className="text-white">Loading...</div>;
+  // Show skeleton while loading user
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#181c24] flex flex-col items-center pt-20">
+        <div className="w-full max-w-2xl">
+          <div className="animate-pulse bg-[#23272f] h-40 w-full rounded-2xl mb-8" />
+          <div className="flex items-center gap-6 mb-8">
+            <div className="animate-pulse bg-[#23272f] w-28 h-28 rounded-full" />
+            <div className="flex-1 space-y-4">
+              <div className="animate-pulse bg-[#23272f] h-8 w-1/2 rounded" />
+              <div className="animate-pulse bg-[#23272f] h-5 w-1/3 rounded" />
+              <div className="animate-pulse bg-[#23272f] h-5 w-1/4 rounded" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white flex flex-col items-center pt-12">
+    <div className="min-h-screen bg-[#181c24] text-white flex flex-col items-center pt-12">
       <ToastContainer
         position="top-right"
         autoClose={2000}
@@ -164,51 +177,65 @@ const Profile = () => {
         draggable
         pauseOnHover
       />
-      <div className="bg-gray-800 rounded-xl shadow p-8 w-full max-w-lg">
-        <div className="flex flex-col items-center mb-6">
+      {/* Banner/Cover */}
+      <div className="w-full max-w-2xl relative mb-0">
+        <div className="h-40 w-full bg-gradient-to-r from-blue-900 to-blue-700 rounded-2xl shadow-lg" />
+        {/* Avatar overlays banner */}
+        <div className="absolute left-1/2 -bottom-14 transform -translate-x-1/2">
           <img
             src={form.profilePic || "/default-avatar.svg"}
             alt="avatar"
-            className="w-24 h-24 rounded-full mb-2 object-cover border-2 border-blue-600"
+            className="w-28 h-28 rounded-full object-cover border-4 border-[#23272f] shadow-xl bg-[#23272f]"
           />
-          <button
-            type="button"
-            className="text-xs text-blue-400 hover:underline mb-2"
-            onClick={() => fileInputRef.current && fileInputRef.current.click()}
-            disabled={uploading}
-          >
-            {uploading ? "Uploading..." : "Change Profile Picture"}
-          </button>
-          <input
-            type="file"
-            accept="image/*"
-            ref={fileInputRef}
-            style={{ display: "none" }}
-            onChange={handleFileChange}
-            disabled={uploading}
-          />
-          <h2 className="text-2xl font-bold mb-1">{form.username}</h2>
-          <div className="text-gray-400 mb-2">{user.email}</div>
         </div>
-        {/* Followers/Following counts */}
-        <div className="flex gap-6 mt-2 text-sm justify-center">
+      </div>
+      {/* Profile Card */}
+      <div className="bg-[#23272f] rounded-2xl shadow-lg p-8 w-full max-w-2xl mt-20 flex flex-col items-center relative z-10">
+        <button
+          type="button"
+          className="text-xs text-blue-400 hover:underline mb-2"
+          onClick={() => fileInputRef.current && fileInputRef.current.click()}
+          disabled={uploading}
+        >
+          {uploading ? "Uploading..." : "Change Profile Picture"}
+        </button>
+        <input
+          type="file"
+          accept="image/*"
+          ref={fileInputRef}
+          style={{ display: "none" }}
+          onChange={handleFileChange}
+          disabled={uploading}
+        />
+        <h2 className="text-3xl font-extrabold mb-1 text-blue-300 tracking-tight">
+          {form.username}
+        </h2>
+        <div className="text-gray-400 mb-4">{user.email}</div>
+        {/* Stats */}
+        <div className="flex gap-8 mt-2 text-sm justify-center mb-6">
           <button
             className="text-blue-400 hover:underline focus:outline-none"
             onClick={() => setShowFollowers(true)}
           >
-            Followers: {user.followers?.length || 0}
+            <span className="font-bold text-lg">
+              {user.followers?.length || 0}
+            </span>{" "}
+            Followers
           </button>
           <button
             className="text-blue-400 hover:underline focus:outline-none"
             onClick={() => setShowFollowing(true)}
           >
-            Following: {user.following?.length || 0}
+            <span className="font-bold text-lg">
+              {user.following?.length || 0}
+            </span>{" "}
+            Following
           </button>
         </div>
         {/* Followers Modal */}
         {showFollowers && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
-            <div className="bg-gray-800 rounded-lg shadow-lg p-6 w-full max-w-xs relative">
+            <div className="bg-[#23272f] rounded-lg shadow-lg p-6 w-full max-w-xs relative">
               <button
                 className="absolute top-2 right-2 text-white bg-gray-700 hover:bg-gray-600 rounded-full p-1"
                 onClick={() => setShowFollowers(false)}
@@ -262,7 +289,7 @@ const Profile = () => {
         {/* Following Modal */}
         {showFollowing && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
-            <div className="bg-gray-800 rounded-lg shadow-lg p-6 w-full max-w-xs relative">
+            <div className="bg-[#23272f] rounded-lg shadow-lg p-6 w-full max-w-xs relative">
               <button
                 className="absolute top-2 right-2 text-white bg-gray-700 hover:bg-gray-600 rounded-full p-1"
                 onClick={() => setShowFollowing(false)}
@@ -315,8 +342,12 @@ const Profile = () => {
             </div>
           </div>
         )}
+        {/* Edit form or profile info */}
         {edit ? (
-          <form onSubmit={handleSave} className="space-y-4">
+          <form
+            onSubmit={handleSave}
+            className="space-y-4 w-full max-w-md mx-auto"
+          >
             <input
               name="username"
               value={form.username}
@@ -324,7 +355,6 @@ const Profile = () => {
               className="w-full p-2 rounded bg-gray-700 text-white"
               placeholder="Username"
             />
-            {/* Profile pic URL input removed, now handled by upload */}
             <textarea
               name="bio"
               value={form.bio}
@@ -348,8 +378,10 @@ const Profile = () => {
           </form>
         ) : (
           <>
-            <div className="mb-2">{form.bio}</div>
-            <div className="flex flex-wrap gap-2 mb-4">
+            <div className="mb-2 text-center text-lg text-gray-200">
+              {form.bio}
+            </div>
+            <div className="flex flex-wrap gap-2 mb-4 justify-center">
               {form.skills.split(",").map((skill) => (
                 <span
                   key={skill}
@@ -369,13 +401,12 @@ const Profile = () => {
             </div>
             <button
               onClick={() => setEdit(true)}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded"
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded mt-2"
             >
               Edit Profile
             </button>
           </>
         )}
-        {message && <div className="mt-4 text-green-400">{message}</div>}
       </div>
       {/* User's posts section */}
       <UserPosts
@@ -390,7 +421,7 @@ const Profile = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
           <form
             onSubmit={handleEditSubmit}
-            className="bg-gray-800 rounded-xl shadow-lg p-6 w-full max-w-lg relative"
+            className="bg-[#23272f] rounded-2xl shadow-lg p-6 w-full max-w-lg relative"
           >
             <button
               type="button"

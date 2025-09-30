@@ -4,7 +4,26 @@
 }
 html, body {
   height: 100%;
-  font-family: Arial, Helvetica, sans-serif;
-  background: #000;
-  color: #fff;
+  font-family: 'Inter', 'Segoe UI', Arial, Helvetica, sans-serif;
+  background: #181c24;
+  color: #f3f4f6;
+  letter-spacing: 0.01em;
+}
+
+body {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #181c24 0%, #23272f 100%);
+}
+
+a {
+  transition: color 0.15s;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  background: #23272f;
+}
+::-webkit-scrollbar-thumb {
+  background: #23272f;
+  border-radius: 4px;
 }

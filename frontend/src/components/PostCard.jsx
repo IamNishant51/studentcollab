@@ -13,23 +13,25 @@ const PostCard = ({
   const isLongCode = post.codeSnippet && post.codeSnippet.length > 400;
 
   return (
-    <div className="bg-gray-800 rounded-xl shadow p-6 mb-4">
-      <div className="flex items-center mb-2">
+    <div className="bg-[#23272f] rounded-2xl shadow-lg p-6 mb-6 border border-[#232b36] hover:shadow-2xl transition-all">
+      <div className="flex items-center mb-4">
         <img
           src={post.author?.profilePic || "/default-avatar.png"}
           alt="avatar"
-          className="w-10 h-10 rounded-full mr-3"
+          className="w-12 h-12 rounded-full mr-4 border-2 border-blue-500 shadow"
         />
         <div className="flex-1">
-          <div className="font-semibold">{post.author?.username || "User"}</div>
-          <div className="text-xs text-gray-400">
+          <div className="font-bold text-lg text-blue-300">
+            {post.author?.username || "User"}
+          </div>
+          <div className="text-xs text-gray-400 font-mono">
             {post.createdAt ? new Date(post.createdAt).toLocaleString() : ""}
           </div>
         </div>
         {showActions && (
           <div className="flex gap-2">
             <button
-              className="hover:bg-gray-700 rounded-full p-1"
+              className="hover:bg-[#181c24] rounded-full p-2 transition"
               title="Edit"
               onClick={() => onEdit && onEdit(post)}
             >
@@ -49,11 +51,10 @@ const PostCard = ({
               </svg>
             </button>
             <button
-              className="hover:bg-gray-700 rounded-full p-1"
+              className="hover:bg-[#181c24] rounded-full p-2 transition"
               title="Delete"
               onClick={() => onDelete && onDelete(post)}
             >
-              {/* Trash/Delete icon */}
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
@@ -77,17 +78,19 @@ const PostCard = ({
           </div>
         )}
       </div>
-      <div className="mb-2 whitespace-pre-line">{post.content}</div>
+      <div className="mb-3 whitespace-pre-line text-lg text-gray-100 leading-relaxed">
+        {post.content}
+      </div>
       {post.image && (
         <img
           src={post.image}
           alt="post"
-          className="rounded-lg mb-2 max-h-80 w-full object-cover"
+          className="rounded-xl mb-3 max-h-96 w-full object-cover border border-[#232b36] shadow"
         />
       )}
       {post.codeSnippet && (
-        <div className="mb-2">
-          <div className="flex items-center justify-between">
+        <div className="mb-3">
+          <div className="flex items-center justify-between mb-1">
             <span className="text-green-400 font-mono text-xs">
               Code Snippet
             </span>
@@ -101,15 +104,16 @@ const PostCard = ({
             )}
           </div>
           <pre
-            className={`bg-gray-900 rounded p-3 text-sm overflow-x-auto mt-1 ${
+            className={`bg-[#181c24] rounded-lg p-4 text-sm overflow-x-auto mt-1 font-mono border border-[#232b36] ${
               isLongCode && !codeExpanded
-                ? "max-h-32 overflow-y-hidden relative"
+                ? "max-h-40 overflow-y-hidden relative"
                 : ""
             }`}
             style={
               isLongCode && !codeExpanded
                 ? {
-                    maskImage: "linear-gradient(180deg, #000 60%, transparent)",
+                    maskImage:
+                      "linear-gradient(180deg, #181c24 60%, transparent)",
                   }
                 : {}
             }
@@ -122,24 +126,66 @@ const PostCard = ({
           </pre>
         </div>
       )}
-      <div className="flex space-x-4 mt-2">
+      <div className="flex space-x-6 mt-4 border-t border-[#232b36] pt-3">
         <button
-          className="text-blue-400 hover:underline"
+          className="flex items-center gap-1 text-blue-400 hover:text-blue-300 font-semibold transition"
           onClick={() => onLike && onLike(post._id)}
         >
-          Like ({post.likes?.length || 0})
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={2}
+            stroke="currentColor"
+            className="w-5 h-5"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M14 9V5a3 3 0 00-6 0v4M5 12h14M7 12v7a2 2 0 002 2h6a2 2 0 002-2v-7"
+            />
+          </svg>
+          Like <span className="ml-1">({post.likes?.length || 0})</span>
         </button>
         <button
-          className="text-green-400 hover:underline"
+          className="flex items-center gap-1 text-green-400 hover:text-green-300 font-semibold transition"
           onClick={() => onComment && onComment(post._id)}
         >
-          Comment ({post.comments?.length || 0})
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={2}
+            stroke="currentColor"
+            className="w-5 h-5"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4-7 8-9 8s-9-4-9-8a9 9 0 1118 0z"
+            />
+          </svg>
+          Comment <span className="ml-1">({post.comments?.length || 0})</span>
         </button>
         <button
-          className="text-purple-400 hover:underline"
+          className="flex items-center gap-1 text-purple-400 hover:text-purple-300 font-semibold transition"
           onClick={() => onShare && onShare(post._id)}
         >
-          Share ({post.shares?.length || 0})
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={2}
+            stroke="currentColor"
+            className="w-5 h-5"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M15 8a3 3 0 00-6 0m6 0a3 3 0 01-6 0m6 0v8a3 3 0 01-6 0V8"
+            />
+          </svg>
+          Share <span className="ml-1">({post.shares?.length || 0})</span>
         </button>
       </div>
     </div>
