@@ -26,6 +26,8 @@ app.use("/api/posts", require("./routes/postRoutes"));
 app.use("/api/stories", require("./routes/storyRoutes"));
 app.use("/api/messages", require("./routes/messageRoutes"));
 app.use("/api/rooms", require("./routes/roomRoutes"));
+// Code execution route
+app.use("/api/execute", require("./routes/execute"));
 
 // Basic route
 app.get("/", (req, res) => {

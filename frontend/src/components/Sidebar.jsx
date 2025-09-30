@@ -15,6 +15,9 @@ const Sidebar = () => (
     <Link to="/room/new" className="hover:text-blue-300">
       Collab Rooms
     </Link>
+    <Link to="/users" className="hover:text-blue-300">
+      Users
+    </Link>
     <Link to="/profile" className="hover:text-blue-300">
       Profile
     </Link>

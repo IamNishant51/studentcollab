@@ -5,14 +5,19 @@ const { signup, login, googleAuth } = require("../controllers/authController");
 const auth = require("../middlewares/authMiddleware");
 
 // Get user profile by ID (for login persistence)
+const mongoose = require("mongoose");
 router.get("/users/:id", auth, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
     const user = await require("../models/User")
       .findById(req.params.id)
       .select("-password");
     if (!user) return res.status(404).json({ message: "User not found" });
     res.json(user);
   } catch (err) {
+    console.error("[GET /api/auth/users/:id]", err);
     res.status(500).json({ message: err.message });
   }
 });

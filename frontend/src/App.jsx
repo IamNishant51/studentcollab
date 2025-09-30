@@ -1,3 +1,4 @@
+import Users from "./pages/Users";
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -37,6 +38,14 @@ function App() {
               element={
                 <PrivateRoute>
                   <Feed />
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <PrivateRoute>
+                  <Users />
                 </PrivateRoute>
               }
             />

@@ -9,6 +9,8 @@ const userSchema = new mongoose.Schema(
     skills: [{ type: String }],
     bio: { type: String },
     googleId: { type: String },
+    following: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    followers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
   },
   { timestamps: true }
 );
