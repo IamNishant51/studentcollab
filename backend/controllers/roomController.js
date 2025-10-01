@@ -34,12 +34,24 @@ exports.createRoom = async (req, res) => {
 
 exports.joinRoom = async (req, res) => {
   try {
-    console.log("[joinRoom] Looking for room:", req.params.id, "User:", req.user._id);
-    const room = await Room.findOne({ roomId: req.params.id });
+    const requestedId = req.params.id;
+    console.log("[joinRoom] Looking for room:", requestedId, "User:", req.user._id);
+    let room = await Room.findOne({ roomId: requestedId });
+
     if (!room) {
-      console.log("[joinRoom] Room not found:", req.params.id);
-      return res.status(404).json({ message: "Room not found" });
+      // Auto-create room if it does not exist
+      console.log("[joinRoom] Room not found, creating new room with id:", requestedId);
+      room = new Room({
+        roomId: requestedId,
+        adminId: req.user._id,
+        participants: [req.user._id],
+        access: [{ userId: req.user._id, canEdit: true }],
+      });
+      await room.save();
+      console.log("[joinRoom] New room created and joined:", room.roomId);
+      return res.status(201).json(room);
     }
+
     console.log("[joinRoom] Room found, current participants:", room.participants);
     if (!room.participants.includes(req.user._id)) {
       room.participants.push(req.user._id);

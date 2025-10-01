@@ -9,7 +9,12 @@ import Terminal from "../components/Terminal";
 import VSCodeSidebar from "../components/VSCodeSidebar";
 import VSCodeStatusbar from "../components/VSCodeStatusbar";
 
-const socket = io("/", { autoConnect: false });
+// Configure Socket.IO client to use the proxied websocket path and prefer websockets
+const socket = io("/", {
+  autoConnect: false,
+  path: "/socket.io",
+  transports: ["websocket"],
+});
 
 const Room = () => {
   const { id } = useParams();
@@ -55,6 +60,10 @@ const Room = () => {
 
   useEffect(() => {
     socket.auth = { token };
+    // Helpful to debug auth/connection issues during development
+    socket.on("connect_error", (err) => {
+      console.error("socket connect_error:", err?.message || err);
+    });
     socket.connect();
     if (id && id !== "new") socket.emit("join_room", { roomId: id });
     return () => socket.disconnect();
@@ -302,9 +311,22 @@ const Room = () => {
     });
   }
 
-  function handleRun() {
-    setOutput("Running...");
-    setTimeout(() => setOutput("Execution finished."), 600);
+  async function handleRun() {
+    try {
+      const language = getMonacoLanguage(activeFile.name);
+      setOutput("Running...");
+      const res = await axios.post(
+        `/api/execute`,
+        { code, language },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const out = res.data?.output ?? "";
+      setOutput(out.length ? out : "(no output)\nExecution finished.");
+    } catch (err) {
+      const msg =
+        err?.response?.data?.error || err?.message || "Execution error";
+      setOutput(String(msg));
+    }
   }
 
   function getMonacoLanguage(filename = "") {
