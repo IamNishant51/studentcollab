@@ -34,6 +34,19 @@ router.get("/search", auth, async (req, res) => {
 // Get follow status for a user (must be before /:id route)
 router.get("/:id/follow-status", auth, userController.getFollowStatus);
 
+// Get current user's followers (populated)
+router.get("/me/followers", auth, async (req, res) => {
+  try {
+    const user = await require("../models/User")
+      .findById(req.user._id)
+      .select("followers")
+      .populate({ path: "followers", select: "_id username profilePic" });
+    res.json({ followers: user?.followers || [] });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // Get user profile by ID (keep this last)
 router.get("/:id", auth, userController.getUserProfile);
 

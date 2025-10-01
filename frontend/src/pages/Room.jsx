@@ -43,9 +43,16 @@ const Room = () => {
   const [onlineUsers, setOnlineUsers] = useState(new Set());
   const [message, setMessage] = useState("");
   const [output, setOutput] = useState("");
-  const adminIdStr = String(room?.adminId?._id || room?.adminId || "");
+  // Derive admin id robustly; populated adminId may omit _id in some cases
+  const adminIdStr =
+    typeof room?.adminId === "object"
+      ? String(room?.adminId?._id || "")
+      : String(room?.adminId || "");
   const currentUserIdStr = String(user._id || user.userId || "");
   const isAdmin = adminIdStr && adminIdStr === currentUserIdStr;
+  // Invites
+  const [followers, setFollowers] = useState([]);
+  const [pendingInvites, setPendingInvites] = useState(new Set());
 
   const [files, setFiles] = useState([
     {
@@ -105,6 +112,13 @@ const Room = () => {
           setCanEdit(access?.canEdit || false);
         })
         .catch(() => {});
+      // Load followers to invite (admin only UI uses this)
+      axios
+        .get(`/api/users/me/followers`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        .then((res) => setFollowers(res.data?.followers || []))
+        .catch(() => {});
     } else if (id === "new") {
       setRoom({
         roomId: "new",
@@ -152,14 +166,32 @@ const Room = () => {
         refreshRoom();
       }
     };
+    // Invite response goes back to inviter
+    const onRoomInviteResponse = ({
+      roomId: respRoomId,
+      userId: respUserId,
+      accepted,
+    }) => {
+      setPendingInvites((prev) => {
+        const next = new Set(Array.from(prev));
+        next.delete(String(respUserId));
+        return next;
+      });
+      if (respRoomId === id) {
+        setMessage(accepted ? "User joined the room" : "User declined request");
+        setTimeout(() => setMessage(""), 2000);
+        if (accepted) refreshRoom();
+      }
+    };
 
     socket.on("code_update", onCode);
-  socket.on("run_output", onRunOutput);
+    socket.on("run_output", onRunOutput);
     socket.on("access_updated", onAccess);
     socket.on("user_joined", onUserJoined);
     socket.on("user_online", onUserOnline);
     socket.on("user_offline", onUserOffline);
     socket.on("participant_removed", onParticipantRemoved);
+    socket.on("room_invite_response", onRoomInviteResponse);
 
     return () => {
       socket.off("code_update", onCode);
@@ -169,7 +201,9 @@ const Room = () => {
       socket.off("user_online", onUserOnline);
       socket.off("user_offline", onUserOffline);
       socket.off("participant_removed", onParticipantRemoved);
+      socket.off("room_invite_response", onRoomInviteResponse);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user]);
 
   function refreshRoom() {
@@ -184,6 +218,19 @@ const Room = () => {
       })
       .catch(() => {});
   }
+
+  function handleInviteFollower(userIdToInvite) {
+    if (!id || id === "new") return;
+    if (!isAdmin) return;
+    setPendingInvites((prev) =>
+      new Set(Array.from(prev)).add(String(userIdToInvite))
+    );
+    socket.emit("room_invite", { roomId: id, toUserId: userIdToInvite });
+    setMessage("Invite sent");
+    setTimeout(() => setMessage(""), 1200);
+  }
+
+  // Invite accept/decline handled globally in App.jsx
 
   function handleCodeChange(value) {
     setCode(value);
@@ -434,8 +481,12 @@ const Room = () => {
             Room: {id}
           </span>
         )}
-        <span className="ml-2 px-2 py-1 bg-[#161b22] rounded text-[#e3b341] font-mono border border-[#21262d]" title="Room admin">
-          Admin: {room?.adminId?.username || (isAdmin ? (user.username || "You") : "")}
+        <span
+          className="ml-2 px-2 py-1 bg-[#161b22] rounded text-[#e3b341] font-mono border border-[#21262d]"
+          title="Room admin"
+        >
+          Admin:{" "}
+          {room?.adminId?.username || (isAdmin ? user.username || "You" : "")}
         </span>
         <div className="flex-1" />
         {id && id !== "new" && (
@@ -512,13 +563,18 @@ const Room = () => {
                         className="w-6 h-6 rounded-full"
                       />
                       <div className="text-sm">
-                        {room?.adminId?.username || (isAdmin ? (user.username || "You") : "Admin")}
+                        {room?.adminId?.username ||
+                          (isAdmin ? user.username || "You" : "Admin")}
                       </div>
                       {isAdmin && (
-                        <span className="ml-2 text-xs text-[#8b949e]">(You)</span>
+                        <span className="ml-2 text-xs text-[#8b949e]">
+                          (You)
+                        </span>
                       )}
                     </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-[#21262d] text-[#e3b341] border border-[#30363d]">ADMIN</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-[#21262d] text-[#e3b341] border border-[#30363d]">
+                      ADMIN
+                    </span>
                   </div>
                 </div>
                 <div className="text-xs text-[#8b949e] mt-2">Participants</div>
@@ -526,65 +582,66 @@ const Room = () => {
                   {participants
                     .filter((p) => String(p?._id || p) !== adminIdStr)
                     .map((p) => {
-                    const pid = p._id || p;
-                    const canEditEntry = room.access?.find(
-                      (a) => String(a.userId) === String(pid)
-                    );
-                    const canEditVal = !!canEditEntry?.canEdit;
-                    return (
-                      <div
-                        key={pid}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <img
-                            src={p.profilePic || "/default-avatar.svg"}
-                            alt="u"
-                            className="w-6 h-6 rounded-full"
-                          />
-                          <div className="text-sm">{p.username || p}</div>
-                          {onlineUsers.has(String(pid)) && (
-                            <span className="ml-2 text-xs text-green-400">
-                              ●
-                            </span>
-                          )}
-                          {String(pid) === String(user._id || user.userId) && (
-                            <span className="ml-2 text-xs text-[#8b949e]">
-                              (You)
-                            </span>
-                          )}
-                        </div>
-                        {String(room.adminId) ===
-                        String(user._id || user.userId) ? (
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() =>
-                                handleGrantAccess(pid, !canEditVal)
-                              }
-                              className="text-xs px-2 py-1 rounded bg-[#21262d]"
-                              title={
-                                canEditVal
-                                  ? "Revoke edit access"
-                                  : "Grant edit access"
-                              }
-                            >
-                              {canEditVal ? "Revoke" : "Grant"}
-                            </button>
-                            {String(pid) !==
+                      const pid = p._id || p;
+                      const canEditEntry = room.access?.find(
+                        (a) => String(a.userId) === String(pid)
+                      );
+                      const canEditVal = !!canEditEntry?.canEdit;
+                      return (
+                        <div
+                          key={pid}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <img
+                              src={p.profilePic || "/default-avatar.svg"}
+                              alt="u"
+                              className="w-6 h-6 rounded-full"
+                            />
+                            <div className="text-sm">{p.username || p}</div>
+                            {onlineUsers.has(String(pid)) && (
+                              <span className="ml-2 text-xs text-green-400">
+                                ●
+                              </span>
+                            )}
+                            {String(pid) ===
                               String(user._id || user.userId) && (
-                              <button
-                                onClick={() => handleRemoveParticipant(pid)}
-                                className="text-xs px-2 py-1 rounded bg-[#d73a49]"
-                                title="Remove from room"
-                              >
-                                Remove
-                              </button>
+                              <span className="ml-2 text-xs text-[#8b949e]">
+                                (You)
+                              </span>
                             )}
                           </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                          {String(room.adminId) ===
+                          String(user._id || user.userId) ? (
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() =>
+                                  handleGrantAccess(pid, !canEditVal)
+                                }
+                                className="text-xs px-2 py-1 rounded bg-[#21262d]"
+                                title={
+                                  canEditVal
+                                    ? "Revoke edit access"
+                                    : "Grant edit access"
+                                }
+                              >
+                                {canEditVal ? "Revoke" : "Grant"}
+                              </button>
+                              {String(pid) !==
+                                String(user._id || user.userId) && (
+                                <button
+                                  onClick={() => handleRemoveParticipant(pid)}
+                                  className="text-xs px-2 py-1 rounded bg-[#d73a49]"
+                                  title="Remove from room"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
                 </div>
                 {id && id !== "new" && (
                   <div className="mt-3">
@@ -594,6 +651,66 @@ const Room = () => {
                     >
                       Leave Room
                     </button>
+                  </div>
+                )}
+                {isAdmin ? (
+                  <div className="mt-4">
+                    <div className="text-xs text-[#8b949e]">
+                      Invite followers
+                    </div>
+                    <div className="mt-2 space-y-2 max-h-40 overflow-y-auto pr-1">
+                      {followers
+                        .filter((f) => String(f._id) !== currentUserIdStr)
+                        .filter(
+                          (f) =>
+                            !participants
+                              .map((p) => String(p._id || p))
+                              .includes(String(f._id))
+                        )
+                        .map((f) => {
+                          const pending = pendingInvites.has(String(f._id));
+                          return (
+                            <div
+                              key={f._id}
+                              className="flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2">
+                                <img
+                                  src={f.profilePic || "/default-avatar.svg"}
+                                  alt="f"
+                                  className="w-6 h-6 rounded-full"
+                                />
+                                <div className="text-sm">
+                                  {f.username || f.name || f._id}
+                                </div>
+                              </div>
+                              <button
+                                disabled={pending}
+                                onClick={() => handleInviteFollower(f._id)}
+                                className={`text-xs px-2 py-1 rounded ${
+                                  pending
+                                    ? "bg-[#30363d] text-[#8b949e]"
+                                    : "bg-[#21262d]"
+                                }`}
+                              >
+                                {pending ? "Invited" : "Invite"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      {followers.length === 0 && (
+                        <div className="text-xs text-[#8b949e]">
+                          No followers yet.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4">
+                    <div className="text-xs text-[#8b949e]">Invites</div>
+                    <div className="mt-2 text-xs text-[#8b949e]">
+                      Only the room admin can invite followers.
+                    </div>
                   </div>
                 )}
               </div>

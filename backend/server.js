@@ -134,6 +134,44 @@ io.on("connection", (socket) => {
     }
   });
 
+  // Room invite: admin invites a follower/user to join a room
+  socket.on("room_invite", async ({ roomId, toUserId }) => {
+    try {
+      const room = await Room.findOne({ roomId });
+      if (!room) return;
+      if (room.adminId.toString() !== socket.user._id.toString()) return;
+      const targets = onlineUsers.get(String(toUserId));
+      if (!targets || targets.size === 0) return;
+      const payload = {
+        roomId,
+        from: {
+          _id: socket.user._id,
+          username: socket.user.username || socket.user.name || "",
+          profilePic: socket.user.profilePic || "",
+        },
+      };
+      for (const sid of targets) io.to(sid).emit("room_invite", payload);
+    } catch {}
+  });
+
+  // Invite response: invited user accepts/declines; notify inviter
+  socket.on(
+    "room_invite_response",
+    async ({ roomId, notifyUserId, accepted }) => {
+      try {
+        const targets = onlineUsers.get(String(notifyUserId));
+        if (!targets || targets.size === 0) return;
+        const payload = {
+          roomId,
+          userId: socket.user._id,
+          accepted: !!accepted,
+        };
+        for (const sid of targets)
+          io.to(sid).emit("room_invite_response", payload);
+      } catch {}
+    }
+  );
+
   socket.on("disconnect", () => {
     // Remove socket from onlineUsers
     const userId = String(socket.user._id);

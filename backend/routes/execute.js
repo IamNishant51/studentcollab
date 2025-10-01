@@ -57,7 +57,7 @@ router.post("/", auth, async (req, res) => {
     if (language === "kotlin") {
       fs.unlink(filename + ".jar", () => {});
     }
-    const payload = { output: err ? (stderr || err.message) : stdout };
+    const payload = { output: err ? stderr || err.message : stdout };
     // Respond to the caller first
     res.json(payload);
 
@@ -71,7 +71,12 @@ router.post("/", auth, async (req, res) => {
           room.adminId.toString() === req.user._id.toString()
         ) {
           const io = req.app.get("io");
-          if (io) io.to(roomId).emit("run_output", { ...payload, language, by: req.user._id });
+          if (io)
+            io.to(roomId).emit("run_output", {
+              ...payload,
+              language,
+              by: req.user._id,
+            });
         }
       }
     } catch {
