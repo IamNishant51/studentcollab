@@ -2,17 +2,22 @@
 * {
   box-sizing: border-box;
 }
+
 html, body {
   height: 100%;
   font-family: 'Inter', 'Segoe UI', Arial, Helvetica, sans-serif;
   background: #181c24;
   color: #f3f4f6;
   letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background 0.3s, color 0.3s;
 }
 
 body {
   min-height: 100vh;
   background: linear-gradient(135deg, #181c24 0%, #23272f 100%);
+  transition: background 0.3s;
 }
 
 a {
@@ -20,10 +25,15 @@ a {
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  background: #23272f;
+  width: 10px;
+  background: #181c24;
 }
 ::-webkit-scrollbar-thumb {
-  background: #23272f;
-  border-radius: 4px;
+  background: linear-gradient(135deg, #23272f 60%, #232b36 100%);
+  border-radius: 6px;
+  min-height: 40px;
+  border: 2px solid #181c24;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2d3748;
 }

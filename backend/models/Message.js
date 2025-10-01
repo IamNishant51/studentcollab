@@ -11,6 +11,21 @@ const messageSchema = new mongoose.Schema(
     groupId: { type: mongoose.Schema.Types.ObjectId, ref: "Room" },
     text: { type: String },
     createdAt: { type: Date, default: Date.now },
+    reactions: {
+      type: [
+        {
+          userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+          emoji: { type: String },
+        },
+      ],
+      default: [],
+    },
+    readBy: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: [],
+    },
+    // Optional attachment (image URL)
+    attachment: { type: String },
   },
   { timestamps: true }
 );

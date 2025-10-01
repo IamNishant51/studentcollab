@@ -49,6 +49,12 @@ const io = new Server(server, {
   },
 });
 
+// In-memory map of online users -> set of socket ids
+const onlineUsers = new Map();
+
+// Attach io to app so controllers can emit events if needed
+app.set("io", io);
+
 // Socket.io authentication middleware
 io.use(async (socket, next) => {
   try {
@@ -71,6 +77,14 @@ io.on("connection", (socket) => {
     socket.to(roomId).emit("user_joined", { userId: socket.user._id });
   });
 
+  // Presence: mark online
+  const userId = String(socket.user._id);
+  const sockets = onlineUsers.get(userId) || new Set();
+  sockets.add(socket.id);
+  onlineUsers.set(userId, sockets);
+  // broadcast user online
+  io.emit("user_online", { userId });
+
   // Send message
   socket.on("send_message", async ({ roomId, text }) => {
     const message = new Message({
@@ -80,6 +94,14 @@ io.on("connection", (socket) => {
     });
     await message.save();
     io.to(roomId).emit("receive_message", message);
+  });
+
+  // Typing indicators
+  socket.on("typing", ({ roomId }) => {
+    socket.to(roomId).emit("typing", { userId: socket.user._id });
+  });
+  socket.on("stop_typing", ({ roomId }) => {
+    socket.to(roomId).emit("stop_typing", { userId: socket.user._id });
   });
 
   // Code update (collaborative editor)
@@ -106,6 +128,21 @@ io.on("connection", (socket) => {
       }
       await room.save();
       io.to(roomId).emit("access_updated", { userId, canEdit });
+    }
+  });
+
+  socket.on("disconnect", () => {
+    // Remove socket from onlineUsers
+    const userId = String(socket.user._id);
+    const sockets = onlineUsers.get(userId);
+    if (sockets) {
+      sockets.delete(socket.id);
+      if (sockets.size === 0) {
+        onlineUsers.delete(userId);
+        io.emit("user_offline", { userId });
+      } else {
+        onlineUsers.set(userId, sockets);
+      }
     }
   });
 });
