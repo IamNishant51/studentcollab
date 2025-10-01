@@ -13,6 +13,9 @@ const Chat = () => {
   const [activeChat, setActiveChat] = useState(null);
   const [input, setInput] = useState("");
   const [isTypingUsers, setIsTypingUsers] = useState([]);
+  const [pendingDeletes, setPendingDeletes] = useState([]); // { id, timeout }
+  const [replyTo, setReplyTo] = useState(null);
+  const [undoToast, setUndoToast] = useState(null); // { id, message }
   const typingTimeoutRef = useRef(null);
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -109,14 +112,19 @@ const Chat = () => {
       if (!activeChat.isRoom && !activeChat.isGroup) {
         const res = await axios.post(
           "/api/messages/send",
-          { receiverId: activeChat._id, text: input },
+          { receiverId: activeChat._id, text: input, replyTo },
           { headers: { Authorization: `Bearer ${token}` } }
         );
         setMessages((prev) => [...prev, res.data]);
       } else {
-        socket.emit("send_message", { roomId: activeChat._id, text: input });
+        socket.emit("send_message", {
+          roomId: activeChat._id,
+          text: input,
+          replyTo,
+        });
       }
       setInput("");
+      setReplyTo(null);
       socket.emit("stop_typing", { roomId: activeChat._id });
     } catch (err) {
       console.error("Failed to send message:", err);
@@ -141,6 +149,7 @@ const Chat = () => {
     const form = new FormData();
     form.append("attachment", file);
     form.append("receiverId", activeChat._id);
+    if (replyTo) form.append("replyTo", replyTo);
     try {
       const res = await axios.post("/api/messages/upload", form, {
         headers: {
@@ -149,6 +158,7 @@ const Chat = () => {
         },
       });
       setMessages((prev) => [...prev, res.data]);
+      setReplyTo(null);
     } catch (err) {
       console.error("Upload failed", err);
     }
@@ -181,16 +191,34 @@ const Chat = () => {
     }
   };
 
-  const handleDeleteMessage = async (id) => {
-    try {
-      const res = await axios.delete(`/api/messages/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 200)
-        setMessages((prev) => prev.filter((m) => m._id !== id));
-    } catch (err) {
-      console.error("Delete message failed", err);
-    }
+  // Delete with confirmation + undo (optimistic)
+  const requestDeleteMessage = (id) => {
+    // optimistic remove from UI, but keep in pendingDeletes for undo
+    const msg = messages.find((m) => m._id === id);
+    if (!msg) return;
+    setMessages((prev) => prev.filter((m) => m._id !== id));
+    const timeout = setTimeout(async () => {
+      try {
+        await axios.delete(`/api/messages/${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        setPendingDeletes((p) => p.filter((pd) => pd.id !== id));
+        setUndoToast(null);
+      } catch (err) {
+        console.error("Delete failed", err);
+      }
+    }, 6000); // 6s to undo
+    setPendingDeletes((p) => [...p, { id, timeout, msg }]);
+    setUndoToast({ id, message: msg.text || "Message" });
+  };
+
+  const undoDelete = (id) => {
+    const pd = pendingDeletes.find((p) => p.id === id);
+    if (!pd) return;
+    clearTimeout(pd.timeout);
+    setMessages((prev) => [...prev, pd.msg]);
+    setPendingDeletes((p) => p.filter((x) => x.id !== id));
+    setUndoToast(null);
   };
 
   const toggleEmojiPicker = (index) =>
@@ -297,6 +325,10 @@ const Chat = () => {
                       isMe ? "justify-end" : "justify-start"
                     }`}
                     onClick={() => toggleEmojiPicker(idx)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setReplyTo(msg._id);
+                    }}
                   >
                     {!isMe && (
                       <img
@@ -313,12 +345,16 @@ const Chat = () => {
                           : "bg-slate-700 text-slate-100"
                       } px-4 py-2 rounded-2xl max-w-[70%] shadow relative group`}
                     >
-                      {msg.attachment && (
-                        <img
-                          src={msg.attachment}
-                          alt="attachment"
-                          className="mb-2 rounded max-w-full"
-                        />
+                      {msg.replyTo && (
+                        <div className="mb-2 p-2 rounded-md bg-slate-800 text-slate-300 text-xs border-l-2 border-slate-600">
+                          <div className="font-medium text-slate-200">
+                            {msg.replyTo.senderId?.username || "Unknown"}
+                          </div>
+                          <div className="truncate">
+                            {msg.replyTo.text ||
+                              (msg.replyTo.attachment ? "Attachment" : "")}
+                          </div>
+                        </div>
                       )}
                       <div className="whitespace-pre-wrap">{msg.text}</div>
                       <div
@@ -395,7 +431,7 @@ const Chat = () => {
                           className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150 bg-red-600 hover:bg-red-700 text-white p-1.5 rounded-full text-xs shadow-sm"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDeleteMessage(msg._id);
+                            requestDeleteMessage(msg._id);
                           }}
                         >
                           🗑
@@ -426,6 +462,35 @@ const Chat = () => {
             </div>
             <div ref={messagesEndRef} />
           </div>
+
+          {/* Undo toast */}
+          {undoToast && (
+            <div className="fixed bottom-6 right-6 bg-slate-800 text-white px-4 py-2 rounded-md shadow-lg flex items-center gap-3">
+              <div className="text-sm">Deleted "{undoToast.message}"</div>
+              <button
+                onClick={() => undoDelete(undoToast.id)}
+                className="text-blue-400"
+              >
+                Undo
+              </button>
+            </div>
+          )}
+
+          {/* Reply preview */}
+          {replyTo && (
+            <div className="max-w-2xl mx-auto mb-2 px-3 py-2 bg-slate-700 rounded-md flex items-center justify-between text-sm">
+              <div className="truncate">
+                Replying to:{" "}
+                {messages.find((m) => m._id === replyTo)?.text || "..."}
+              </div>
+              <button
+                onClick={() => setReplyTo(null)}
+                className="text-slate-300 pl-2"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* Input toolbar */}
           <div className="px-4 py-3 border-t border-slate-700 bg-slate-900">

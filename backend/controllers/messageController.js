@@ -44,14 +44,21 @@ const fs = require("fs");
 
 exports.sendMessage = async (req, res) => {
   try {
-    const { receiverId, groupId, text } = req.body;
+    const { receiverId, groupId, text, replyTo } = req.body;
     const message = new Message({
       senderId: req.user._id,
       receiverId,
       groupId,
       text,
+      replyTo,
     });
     await message.save();
+    // populate sender and replyTo for frontend convenience
+    await message.populate("senderId", "username profilePic");
+    await message.populate({
+      path: "replyTo",
+      populate: { path: "senderId", select: "username profilePic" },
+    });
     res.status(201).json(message);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -72,6 +79,11 @@ exports.getMessages = async (req, res) => {
     };
     const messages = await Message.find(query)
       .select("+reactions")
+      .populate("senderId", "username profilePic")
+      .populate({
+        path: "replyTo",
+        populate: { path: "senderId", select: "username profilePic" },
+      })
       .sort({ createdAt: 1 });
     res.json(messages);
   } catch (err) {
@@ -129,15 +141,22 @@ exports.uploadAttachment = async (req, res) => {
       folder: "/studentcollab/message-attachments/",
     });
     fs.unlinkSync(req.file.path);
-    const { receiverId, groupId, text } = req.body;
+    const { receiverId, groupId, text, replyTo } = req.body;
     const message = new Message({
       senderId: req.user._id,
       receiverId,
       groupId,
       text,
       attachment: uploadResponse.url,
+      replyTo,
     });
     await message.save();
+    // populate for client
+    await message.populate("senderId", "username profilePic");
+    await message.populate({
+      path: "replyTo",
+      populate: { path: "senderId", select: "username profilePic" },
+    });
     res.status(201).json(message);
   } catch (err) {
     res.status(500).json({ message: err.message });

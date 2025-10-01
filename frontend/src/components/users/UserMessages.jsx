@@ -10,6 +10,9 @@ export default function UserMessages({ user, open, onClose, chatId }) {
   const [loading, setLoading] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [pendingDeletes, setPendingDeletes] = useState([]);
+  const [undoToast, setUndoToast] = useState(null);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -59,7 +62,7 @@ export default function UserMessages({ user, open, onClose, chatId }) {
     e?.preventDefault();
     if (!input.trim() || sending) return;
     setSending(true);
-    const body = { chatId, text: input.trim() };
+    const body = { chatId, text: input.trim(), replyTo };
     try {
       const res = await fetch(`/api/messages/send`, {
         method: "POST",
@@ -72,6 +75,7 @@ export default function UserMessages({ user, open, onClose, chatId }) {
       const msg = await res.json();
       setMessages((prev) => [...prev, msg]);
       setInput("");
+      setReplyTo(null);
     } catch (err) {
       console.error(err);
     } finally {
@@ -79,18 +83,32 @@ export default function UserMessages({ user, open, onClose, chatId }) {
     }
   }
 
-  async function handleDeleteMessage(id) {
-    try {
-      const res = await fetch(`/api/messages/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        setMessages((prev) => prev.filter((m) => m._id !== id));
+  // optimistic delete with undo
+  async function requestDeleteMessage(id) {
+    const msg = messages.find((m) => m._id === id);
+    if (!msg) return;
+    setMessages((prev) => prev.filter((m) => m._id !== id));
+    const timeout = setTimeout(async () => {
+      try {
+        await fetch(`/api/messages/${id}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (err) {
+        console.error("Delete failed", err);
       }
-    } catch (err) {
-      console.error(err);
-    }
+    }, 6000);
+    setPendingDeletes((p) => [...p, { id, timeout, msg }]);
+    setUndoToast({ id, message: msg.text || "Message" });
+  }
+
+  function undoDelete(id) {
+    const pd = pendingDeletes.find((p) => p.id === id);
+    if (!pd) return;
+    clearTimeout(pd.timeout);
+    setMessages((prev) => [...prev, pd.msg]);
+    setPendingDeletes((p) => p.filter((x) => x.id !== id));
+    setUndoToast(null);
   }
 
   async function handleAddReaction(id, emoji) {
@@ -200,6 +218,10 @@ export default function UserMessages({ user, open, onClose, chatId }) {
                     className={`flex ${
                       isMe ? "justify-end" : "justify-start"
                     } items-end gap-3 relative group`}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setReplyTo(msg._id);
+                    }}
                   >
                     {!isMe && (
                       <img
@@ -216,6 +238,17 @@ export default function UserMessages({ user, open, onClose, chatId }) {
                           : "bg-slate-700 text-slate-100"
                       } px-4 py-2 rounded-2xl shadow max-w-[75%]`}
                     >
+                      {msg.replyTo && (
+                        <div className="mb-2 p-2 rounded-md bg-slate-800 text-slate-300 text-xs border-l-2 border-slate-600">
+                          <div className="font-medium text-slate-200">
+                            {msg.replyTo.senderId?.username || "Unknown"}
+                          </div>
+                          <div className="truncate">
+                            {msg.replyTo.text ||
+                              (msg.replyTo.attachment ? "Attachment" : "")}
+                          </div>
+                        </div>
+                      )}
                       <div>{msg.text}</div>
                       <div className="text-xs mt-1 text-right text-slate-400">
                         {msg.createdAt
@@ -304,7 +337,7 @@ export default function UserMessages({ user, open, onClose, chatId }) {
                           className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150 bg-red-600 hover:bg-red-700 text-white p-1.5 rounded-full text-xs shadow-sm"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDeleteMessage(msg._id);
+                            requestDeleteMessage(msg._id);
                           }}
                         >
                           🗑
@@ -331,6 +364,24 @@ export default function UserMessages({ user, open, onClose, chatId }) {
 
           <div ref={messagesEndRef} />
         </div>
+
+        {/* Reply preview */}
+        {replyTo && (
+          <div className="px-4 py-2 bg-slate-800 border-t border-slate-700">
+            <div className="text-sm text-slate-300">
+              Replying to{" "}
+              <span className="font-semibold text-white">
+                {messages.find((m) => m._id === replyTo)?.senderId?._id ===
+                currentUser._id
+                  ? "you"
+                  : messages.find((m) => m._id === replyTo)?.senderId?.username}
+              </span>
+            </div>
+            <div className="text-base">
+              {messages.find((m) => m._id === replyTo)?.text}
+            </div>
+          </div>
+        )}
 
         {/* Input toolbar */}
         <div className="px-4 py-3 border-t border-slate-700 bg-slate-900">
@@ -363,6 +414,24 @@ export default function UserMessages({ user, open, onClose, chatId }) {
             </button>
           </form>
         </div>
+
+        {/* Undo toast */}
+        {undoToast && (
+          <div className="fixed bottom-4 right-4 z-50">
+            <div className="bg-slate-800 text-white rounded-lg shadow-lg p-4 flex items-center gap-2">
+              <div className="flex-1">
+                <div className="font-semibold">{undoToast.message}</div>
+                <div className="text-xs text-slate-400">Message deleted</div>
+              </div>
+              <button
+                onClick={() => undoDelete(undoToast.id)}
+                className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-3 py-1 text-xs"
+              >
+                Undo
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

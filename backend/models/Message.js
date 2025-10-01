@@ -26,6 +26,8 @@ const messageSchema = new mongoose.Schema(
     },
     // Optional attachment (image URL)
     attachment: { type: String },
+    // Optional reply to another message
+    replyTo: { type: mongoose.Schema.Types.ObjectId, ref: "Message" },
   },
   { timestamps: true }
 );
