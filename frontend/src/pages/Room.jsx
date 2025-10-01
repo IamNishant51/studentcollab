@@ -9,11 +9,17 @@ import Terminal from "../components/Terminal";
 import VSCodeSidebar from "../components/VSCodeSidebar";
 import VSCodeStatusbar from "../components/VSCodeStatusbar";
 
-// Configure Socket.IO client to use the proxied websocket path and prefer websockets
-const socket = io("/", {
+// Configure Socket.IO client to connect directly to the backend on :5000
+// This avoids relying on the Vite dev server origin (:5173) for websocket proxying
+const SOCKET_URL =
+  typeof window !== "undefined" && window.location.hostname === "localhost"
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : import.meta.env.VITE_API || "/";
+
+const socket = io(SOCKET_URL, {
   autoConnect: false,
   path: "/socket.io",
-  transports: ["websocket"],
+  transports: ["websocket", "polling"],
 });
 
 const Room = () => {
@@ -37,6 +43,7 @@ const Room = () => {
   const [onlineUsers, setOnlineUsers] = useState(new Set());
   const [message, setMessage] = useState("");
   const [output, setOutput] = useState("");
+  const isAdmin = String(room?.adminId) === String(user._id || user.userId);
 
   const [files, setFiles] = useState([
     {
@@ -60,13 +67,20 @@ const Room = () => {
 
   useEffect(() => {
     socket.auth = { token };
-    // Helpful to debug auth/connection issues during development
-    socket.on("connect_error", (err) => {
+    const onConnectError = (err) => {
       console.error("socket connect_error:", err?.message || err);
-    });
+    };
+    const onConnect = () => {
+      if (id && id !== "new") socket.emit("join_room", { roomId: id });
+    };
+    socket.on("connect_error", onConnectError);
+    socket.on("connect", onConnect);
     socket.connect();
-    if (id && id !== "new") socket.emit("join_room", { roomId: id });
-    return () => socket.disconnect();
+    return () => {
+      socket.off("connect_error", onConnectError);
+      socket.off("connect", onConnect);
+      socket.disconnect();
+    };
   }, [id, token]);
 
   useEffect(() => {
@@ -100,7 +114,10 @@ const Room = () => {
   }, [id, token, user]);
 
   useEffect(() => {
-    const onCode = ({ code: newCode }) => setCode(newCode);
+    const onCode = ({ code: newCode }) => {
+      console.log("[socket] code_update received", newCode?.slice(0, 80));
+      setCode(newCode);
+    };
     const onAccess = ({ userId, canEdit: newCanEdit }) => {
       if (String(userId) === String(user._id || user.userId))
         setCanEdit(newCanEdit);
@@ -118,12 +135,22 @@ const Room = () => {
         c.delete(String(userId));
         return c;
       });
+    const onParticipantRemoved = ({ userId: removedId }) => {
+      if (String(removedId) === String(user._id || user.userId)) {
+        setMessage("You were removed from the room");
+        setTimeout(() => setMessage(""), 2000);
+        navigate("/");
+      } else if (id && id !== "new") {
+        refreshRoom();
+      }
+    };
 
     socket.on("code_update", onCode);
     socket.on("access_updated", onAccess);
     socket.on("user_joined", onUserJoined);
     socket.on("user_online", onUserOnline);
     socket.on("user_offline", onUserOffline);
+    socket.on("participant_removed", onParticipantRemoved);
 
     return () => {
       socket.off("code_update", onCode);
@@ -131,6 +158,7 @@ const Room = () => {
       socket.off("user_joined", onUserJoined);
       socket.off("user_online", onUserOnline);
       socket.off("user_offline", onUserOffline);
+      socket.off("participant_removed", onParticipantRemoved);
     };
   }, [id, user]);
 
@@ -149,8 +177,10 @@ const Room = () => {
 
   function handleCodeChange(value) {
     setCode(value);
-    if (canEdit && id && id !== "new")
+    if (canEdit && id && id !== "new") {
+      console.log("[socket] emitting code_update", id);
       socket.emit("code_update", { roomId: id, code: value });
+    }
     setFiles((prev) => {
       const update = (nodes) =>
         nodes.map((n) => {
@@ -232,6 +262,39 @@ const Room = () => {
     });
     setMessage("Updating access...");
     setTimeout(() => setMessage(""), 1200);
+  }
+
+  async function handleRemoveParticipant(participantId) {
+    if (!id || id === "new") return;
+    try {
+      await axios.post(
+        `/api/rooms/${id}/removeParticipant`,
+        { userId: participantId },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      refreshRoom();
+    } catch (err) {
+      console.error("removeParticipant error:", err.response || err);
+      setMessage(
+        err?.response?.data?.message || "Failed to remove participant"
+      );
+      setTimeout(() => setMessage(""), 1500);
+    }
+  }
+
+  async function handleLeaveRoom() {
+    if (!id || id === "new") return;
+    try {
+      await axios.post(
+        `/api/rooms/${id}/leave`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      navigate("/");
+    } catch (err) {
+      setMessage(err?.response?.data?.message || "Failed to leave room");
+      setTimeout(() => setMessage(""), 1500);
+    }
   }
 
   function handleSelectFile(node) {
@@ -360,6 +423,20 @@ const Room = () => {
         <span className="ml-2">
           StudentCollab - {activeFile.name} - {room.roomId}
         </span>
+        {id && id !== "new" && (
+          <span className="ml-2 px-2 py-1 bg-[#0d1117] rounded text-[#8b949e] font-mono border border-[#21262d]">
+            Room: {id}
+          </span>
+        )}
+        <div className="flex-1" />
+        {id && id !== "new" && (
+          <button
+            className="ml-2 bg-[#d73a49] hover:bg-[#b92533] px-3 py-1 rounded text-xs font-bold text-white border border-[#21262d]"
+            onClick={handleLeaveRoom}
+          >
+            Leave
+          </button>
+        )}
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -417,42 +494,139 @@ const Room = () => {
                 </div>
                 <div className="text-xs text-[#8b949e] mt-2">Participants</div>
                 <div className="mt-2 space-y-2">
-                  {participants.map((p) => (
-                    <div
-                      key={p._id || p}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <img
-                          src={p.profilePic || "/default-avatar.svg"}
-                          alt="u"
-                          className="w-6 h-6 rounded-full"
-                        />
-                        <div className="text-sm">{p.username || p}</div>
-                        {onlineUsers.has(String(p._id || p)) && (
-                          <span className="ml-2 text-xs text-green-400">●</span>
-                        )}
-                      </div>
-                      {String(room.adminId) ===
-                      String(user._id || user.userId) ? (
-                        <div>
-                          <button
-                            onClick={() =>
-                              handleGrantAccess(
-                                p._id || p,
-                                !room.access?.find(
-                                  (a) => String(a.userId) === String(p._id || p)
-                                )?.canEdit
-                              )
-                            }
-                            className="text-xs px-2 py-1 rounded bg-[#21262d]"
-                          >
-                            Toggle
-                          </button>
+                  {participants.map((p) => {
+                    const pid = p._id || p;
+                    const canEditEntry = room.access?.find(
+                      (a) => String(a.userId) === String(pid)
+                    );
+                    const canEditVal = !!canEditEntry?.canEdit;
+                    return (
+                      <div
+                        key={pid}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={p.profilePic || "/default-avatar.svg"}
+                            alt="u"
+                            className="w-6 h-6 rounded-full"
+                          />
+                          <div className="text-sm">{p.username || p}</div>
+                          {onlineUsers.has(String(pid)) && (
+                            <span className="ml-2 text-xs text-green-400">
+                              ●
+                            </span>
+                          )}
+                          {String(pid) === String(user._id || user.userId) && (
+                            <span className="ml-2 text-xs text-[#8b949e]">
+                              (You)
+                            </span>
+                          )}
                         </div>
-                      ) : null}
-                    </div>
-                  ))}
+                        {String(room.adminId) ===
+                        String(user._id || user.userId) ? (
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() =>
+                                handleGrantAccess(pid, !canEditVal)
+                              }
+                              className="text-xs px-2 py-1 rounded bg-[#21262d]"
+                              title={
+                                canEditVal
+                                  ? "Revoke edit access"
+                                  : "Grant edit access"
+                              }
+                            >
+                              {canEditVal ? "Revoke" : "Grant"}
+                            </button>
+                            {String(pid) !==
+                              String(user._id || user.userId) && (
+                              <button
+                                onClick={() => handleRemoveParticipant(pid)}
+                                className="text-xs px-2 py-1 rounded bg-[#d73a49]"
+                                title="Remove from room"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                {id && id !== "new" && (
+                  <div className="mt-3">
+                    <button
+                      onClick={handleLeaveRoom}
+                      className="w-full text-xs px-2 py-1 rounded bg-[#d73a49] hover:bg-[#b92533]"
+                    >
+                      Leave Room
+                    </button>
+                  </div>
+                )}
+                <div className="text-xs text-[#8b949e] mt-2">Participants</div>
+                <div className="mt-2 space-y-2">
+                  {participants.map((p) => {
+                    const pid = p._id || p;
+                    const canEditEntry = room.access?.find(
+                      (a) => String(a.userId) === String(pid)
+                    );
+                    const canEditVal = !!canEditEntry?.canEdit;
+                    return (
+                      <div
+                        key={pid}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={p.profilePic || "/default-avatar.svg"}
+                            alt="u"
+                            className="w-6 h-6 rounded-full"
+                          />
+                          <div className="text-sm">{p.username || p}</div>
+                          {onlineUsers.has(String(pid)) && (
+                            <span className="ml-2 text-xs text-green-400">
+                              ●
+                            </span>
+                          )}
+                          {String(pid) === String(user._id || user.userId) && (
+                            <span className="ml-2 text-xs text-[#8b949e]">
+                              (You)
+                            </span>
+                          )}
+                        </div>
+                        {String(room.adminId) ===
+                        String(user._id || user.userId) ? (
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() =>
+                                handleGrantAccess(pid, !canEditVal)
+                              }
+                              className="text-xs px-2 py-1 rounded bg-[#21262d]"
+                              title={
+                                canEditVal
+                                  ? "Revoke edit access"
+                                  : "Grant edit access"
+                              }
+                            >
+                              {canEditVal ? "Revoke" : "Grant"}
+                            </button>
+                            {String(pid) !==
+                              String(user._id || user.userId) && (
+                              <button
+                                onClick={() => handleRemoveParticipant(pid)}
+                                className="text-xs px-2 py-1 rounded bg-[#d73a49]"
+                                title="Remove from room"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
