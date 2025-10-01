@@ -1,5 +1,6 @@
 require("dotenv").config();
 const express = require("express");
+const cors = require("cors");
 const connectDB = require("./config/db");
 
 const passport = require("passport");
@@ -8,6 +9,8 @@ require("./config/passport");
 const app = express();
 
 // Middleware
+// Enable CORS for all API routes (allow dev frontend on :5173)
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use("/uploads", express.static("uploads"));
 app.use(passport.initialize());

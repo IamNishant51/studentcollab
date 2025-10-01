@@ -4,7 +4,7 @@ const auth = require("../middlewares/authMiddleware");
 const roomController = require("../controllers/roomController");
 
 // Get room info by roomId
-router.get(":id", auth, roomController.getRoom);
+router.get("/:id", auth, roomController.getRoom);
 
 router.post("/create", auth, roomController.createRoom);
 router.post("/:id/join", auth, roomController.joinRoom);

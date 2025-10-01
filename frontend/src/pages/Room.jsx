@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import io from "socket.io-client";
 import axios from "axios";
@@ -13,374 +13,429 @@ const socket = io("/", { autoConnect: false });
 
 const Room = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user, token } = useContext(AuthContext);
+
   const [room, setRoom] = useState(null);
+  // Prefer explicit VITE_API; when unset and running on localhost, default to backend at :5000
+  const envApi = import.meta.env.VITE_API;
+  const API_BASE =
+    envApi ||
+    (typeof window !== "undefined" && window.location.hostname === "localhost"
+      ? `${window.location.protocol}//${window.location.hostname}:5000`
+      : "");
+  const [generatedRoomId, setGeneratedRoomId] = useState("");
+  const [joinInput, setJoinInput] = useState("");
   const [code, setCode] = useState("");
   const [canEdit, setCanEdit] = useState(false);
-  // const [participants, setParticipants] = useState([]); // unused
+  const [participants, setParticipants] = useState([]);
+  const [onlineUsers, setOnlineUsers] = useState(new Set());
   const [message, setMessage] = useState("");
-  // Remove language state, use file extension instead
   const [output, setOutput] = useState("");
-  // File tree state
+
   const [files, setFiles] = useState([
     {
       id: "root",
       name: "project",
       type: "folder",
-      children: [{ id: "main.js", name: "main.js", type: "file" }],
+      children: [{ id: "main.js", name: "main.js", type: "file", content: "" }],
     },
   ]);
   const [activeFile, setActiveFile] = useState({
+    id: "main.js",
     name: "main.js",
     type: "file",
+    content: "",
   });
-  // File/folder delete
-  const handleDeleteFile = (file) => {
-    if (!window.confirm(`Delete ${file.name}?`)) return;
-    setFiles((prev) => {
-      const remove = (nodes) =>
-        nodes
-          .filter((n) => n.id !== file.id)
-          .map((n) =>
-            n.type === "folder" && n.children
-              ? { ...n, children: remove(n.children) }
-              : n
-          );
-      return remove(prev);
-    });
-    // If deleted file is active, switch to first file
-    if (activeFile.id === file.id) {
-      const findFirstFile = (nodes) => {
-        for (const n of nodes) {
-          if (n.type === "file") return n;
-          if (n.type === "folder" && n.children) {
-            const f = findFirstFile(n.children);
-            if (f) return f;
-          }
-        }
-        return null;
-      };
-      const first = findFirstFile(files);
-      if (first) setActiveFile(first);
-    }
-    setMessage(`Deleted ${file.name}`);
-    setTimeout(() => setMessage(""), 2500);
-  };
 
-  // File/folder rename
-  const handleRenameFile = (file) => {
-    const name = prompt("Rename to?", file.name);
-    if (!name || name === file.name) return;
-    setFiles((prev) => {
-      const rename = (nodes) =>
-        nodes.map((n) =>
-          n.id === file.id
-            ? { ...n, name }
-            : n.type === "folder" && n.children
-            ? { ...n, children: rename(n.children) }
-            : n
-        );
-      return rename(prev);
-    });
-    if (activeFile.id === file.id) setActiveFile({ ...activeFile, name });
-    setMessage(`Renamed to ${name}`);
-    setTimeout(() => setMessage(""), 2500);
-  };
+  useEffect(() => {
+    const gen = () => Math.random().toString(36).substr(2, 6).toUpperCase();
+    setGeneratedRoomId(gen());
+  }, []);
 
   useEffect(() => {
     socket.auth = { token };
     socket.connect();
-    socket.emit("join_room", { roomId: id });
+    if (id && id !== "new") socket.emit("join_room", { roomId: id });
     return () => socket.disconnect();
   }, [id, token]);
 
   useEffect(() => {
-    // Only fetch room info if not creating a new room
-    if (id !== "new") {
+    if (id && id !== "new") {
       axios
-        .get(`/api/rooms/${id}`, {
+        .get(`${API_BASE}/api/rooms/${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         })
         .then((res) => {
           setRoom(res.data);
           setCode(res.data.currentCode || "");
-          // setParticipants(res.data.participants || []);
-          const access = res.data.access?.find((a) => a.userId === user.userId);
+          setParticipants(res.data.participants || []);
+          const access = res.data.access?.find(
+            (a) => String(a.userId) === String(user._id || user.userId)
+          );
           setCanEdit(access?.canEdit || false);
-        });
-    } else {
+        })
+        .catch(console.error);
+    } else if (id === "new") {
       setRoom({
         roomId: "new",
-        adminId: user.userId,
-        participants: [user.userId],
-        access: [{ userId: user.userId, canEdit: true }],
+        adminId: user.userId || user._id,
+        participants: [user.userId || user._id],
+        access: [{ userId: user.userId || user._id, canEdit: true }],
       });
       setCode("");
-      // setParticipants([user.userId]);
+      setParticipants([user.userId || user._id]);
       setCanEdit(true);
     }
-  }, [id, token, user.userId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, token, user]);
 
   useEffect(() => {
-    socket.on("code_update", ({ code }) => setCode(code));
-    socket.on("access_updated", ({ userId, canEdit }) => {
-      if (userId === user.userId) setCanEdit(canEdit);
-    });
-    return () => {
-      socket.off("code_update");
-      socket.off("access_updated");
+    const onCode = ({ code: newCode }) => setCode(newCode);
+    const onAccess = ({ userId, canEdit: newCanEdit }) => {
+      if (String(userId) === String(user._id || user.userId))
+        setCanEdit(newCanEdit);
+      if (id && id !== "new") refreshRoom();
     };
-  }, [user.userId]);
+    const onUserJoined = ({ userId }) => {
+      setOnlineUsers((prev) => new Set(prev).add(String(userId)));
+      if (id && id !== "new") refreshRoom();
+    };
+    const onUserOnline = ({ userId }) =>
+      setOnlineUsers((prev) => new Set(prev).add(String(userId)));
+    const onUserOffline = ({ userId }) =>
+      setOnlineUsers((prev) => {
+        const c = new Set(prev);
+        c.delete(String(userId));
+        return c;
+      });
 
-  const handleCodeChange = (value) => {
+    socket.on("code_update", onCode);
+    socket.on("access_updated", onAccess);
+    socket.on("user_joined", onUserJoined);
+    socket.on("user_online", onUserOnline);
+    socket.on("user_offline", onUserOffline);
+
+    return () => {
+      socket.off("code_update", onCode);
+      socket.off("access_updated", onAccess);
+      socket.off("user_joined", onUserJoined);
+      socket.off("user_online", onUserOnline);
+      socket.off("user_offline", onUserOffline);
+    };
+  }, [id, user]);
+
+  function refreshRoom() {
+    if (!id || id === "new") return;
+    axios
+      .get(`/api/rooms/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((res) => {
+        setRoom(res.data);
+        setParticipants(res.data.participants || []);
+      })
+      .catch(console.error);
+  }
+
+  function handleCodeChange(value) {
     setCode(value);
-    if (canEdit) {
+    if (canEdit && id && id !== "new")
       socket.emit("code_update", { roomId: id, code: value });
-    }
-    // Update file content in state (for multi-file support)
     setFiles((prev) => {
       const update = (nodes) =>
-        nodes.map((n) =>
-          n.id === activeFile.id && n.type === "file"
-            ? { ...n, content: value }
-            : n.type === "folder" && n.children
-            ? { ...n, children: update(n.children) }
-            : n
-        );
+        nodes.map((n) => {
+          if (n.id === activeFile.id && n.type === "file")
+            return { ...n, content: value };
+          if (n.type === "folder" && n.children)
+            return { ...n, children: update(n.children) };
+          return n;
+        });
       return update(prev);
     });
-  };
+  }
 
-  // File/folder creation
-  const handleAddFile = (parent) => {
-    const name = prompt("File name?");
-    if (!name) return;
+  async function createRoom() {
+    try {
+      const res = await axios.post(
+        `${API_BASE}/api/rooms/create`,
+        { roomId: generatedRoomId },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      navigate(`/room/${res.data.roomId}`);
+    } catch (err) {
+      console.error("createRoom error:", err.response || err.message || err);
+      const serverMsg =
+        err?.response?.data?.message || err?.response?.statusText;
+      let userMsg = serverMsg || "Failed to create room. Try again.";
+
+      if (err?.response?.status === 401) {
+        userMsg = "You must be logged in to create a room.";
+      }
+
+      setMessage(userMsg);
+      setTimeout(() => setMessage(""), 4000);
+    }
+  }
+
+  async function joinRoomById(roomIdToJoin) {
+    if (!roomIdToJoin) return setMessage("Please enter a room code.");
+    if (!token) {
+      setMessage("You must be logged in to join a room.");
+      return;
+    }
+    try {
+      await axios.post(
+        `${API_BASE}/api/rooms/${roomIdToJoin}/join`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      navigate(`/room/${roomIdToJoin}`);
+    } catch (err) {
+      console.error("joinRoomById error:", err.response || err.message || err);
+      const serverMsg =
+        err?.response?.data?.message || err?.response?.statusText;
+      let userMsg =
+        serverMsg || "Failed to join room. Check the code or your auth.";
+
+      // Provide more specific feedback for common cases
+      if (err?.response?.status === 404) {
+        userMsg =
+          serverMsg === "Room not found"
+            ? `Room "${roomIdToJoin}" doesn't exist. Check the room code.`
+            : "Room not found. Check the room code.";
+      } else if (err?.response?.status === 401) {
+        userMsg = "You must be logged in to join a room.";
+      }
+
+      setMessage(userMsg);
+      // keep message visible a bit longer when server returns reason
+      setTimeout(() => setMessage(""), 5000);
+    }
+  }
+
+  function handleGrantAccess(participantId, grant) {
+    if (!id || id === "new") return;
+    socket.emit("grant_access", {
+      roomId: id,
+      userId: participantId,
+      canEdit: grant,
+    });
+    setMessage("Updating access...");
+    setTimeout(() => setMessage(""), 1200);
+  }
+
+  function handleSelectFile(node) {
+    if (!node) return;
+    setActiveFile(node);
+    setCode(node.content || "");
+  }
+
+  function handleAddFile(parentId, name = `file_${Date.now()}.js`) {
     setFiles((prev) => {
       const add = (nodes) =>
-        nodes.map((n) =>
-          n.id === parent.id && n.type === "folder"
-            ? {
-                ...n,
-                children: [
-                  ...(n.children || []),
-                  { id: name + Date.now(), name, type: "file" },
-                ],
-              }
-            : n.type === "folder" && n.children
-            ? { ...n, children: add(n.children) }
-            : n
-        );
+        nodes.map((n) => {
+          if (n.id === parentId && n.type === "folder") {
+            const file = {
+              id: `${Date.now()}`,
+              name,
+              type: "file",
+              content: "",
+            };
+            return { ...n, children: [...(n.children || []), file] };
+          }
+          if (n.type === "folder" && n.children)
+            return { ...n, children: add(n.children) };
+          return n;
+        });
       return add(prev);
     });
-    setMessage(`Created file ${name}`);
-    setTimeout(() => setMessage(""), 2500);
-  };
-  const handleAddFolder = (parent) => {
-    const name = prompt("Folder name?");
-    if (!name) return;
+  }
+
+  function handleAddFolder(parentId, name = `folder_${Date.now()}`) {
     setFiles((prev) => {
       const add = (nodes) =>
-        nodes.map((n) =>
-          n.id === parent.id && n.type === "folder"
-            ? {
-                ...n,
-                children: [
-                  ...(n.children || []),
-                  { id: name + Date.now(), name, type: "folder", children: [] },
-                ],
-              }
-            : n.type === "folder" && n.children
-            ? { ...n, children: add(n.children) }
-            : n
-        );
+        nodes.map((n) => {
+          if (n.id === parentId && n.type === "folder") {
+            const folder = {
+              id: `${Date.now()}`,
+              name,
+              type: "folder",
+              children: [],
+            };
+            return { ...n, children: [...(n.children || []), folder] };
+          }
+          if (n.type === "folder" && n.children)
+            return { ...n, children: add(n.children) };
+          return n;
+        });
       return add(prev);
     });
-    setMessage(`Created folder ${name}`);
-    setTimeout(() => setMessage(""), 2500);
-  };
+  }
 
-  // File selection
-  const handleSelectFile = (file) => {
-    setActiveFile(file);
-    // Set code to file content if present
-    setCode(file.content || "");
-    // Optionally: emit file open event for collaboration
-  };
+  function handleDeleteFile(idToDelete) {
+    setFiles((prev) => {
+      const del = (nodes) =>
+        nodes.filter((n) => {
+          if (n.id === idToDelete) return false;
+          if (n.type === "folder" && n.children) {
+            n.children = del(n.children);
+          }
+          return true;
+        });
+      return del(prev);
+    });
+    if (activeFile.id === idToDelete)
+      setActiveFile({ id: "", name: "", type: "file", content: "" });
+  }
 
-  // Get Monaco language from file extension
-  const getMonacoLanguage = (filename) => {
-    if (!filename) return "plaintext";
-    const ext = filename.split(".").pop().toLowerCase();
+  function handleRenameFile(idToRename, newName) {
+    setFiles((prev) => {
+      const ren = (nodes) =>
+        nodes.map((n) => {
+          if (n.id === idToRename) return { ...n, name: newName };
+          if (n.type === "folder" && n.children)
+            return { ...n, children: ren(n.children) };
+          return n;
+        });
+      return ren(prev);
+    });
+  }
+
+  function handleRun() {
+    setOutput("Running...");
+    setTimeout(() => setOutput("Execution finished."), 600);
+  }
+
+  function getMonacoLanguage(filename = "") {
+    const ext = filename.split(".").pop();
     switch (ext) {
       case "js":
-        return "javascript";
       case "jsx":
         return "javascript";
       case "ts":
-        return "typescript";
       case "tsx":
         return "typescript";
       case "py":
         return "python";
-      case "java":
-        return "java";
-      case "c":
-        return "c";
-      case "cpp":
-        return "cpp";
-      case "cs":
-        return "csharp";
-      case "go":
-        return "go";
-      case "rb":
-        return "ruby";
-      case "php":
-        return "php";
-      case "rs":
-        return "rust";
-      case "kt":
-        return "kotlin";
-      case "swift":
-        return "swift";
-      case "r":
-        return "r";
-      case "scala":
-        return "scala";
-      case "pl":
-        return "perl";
-      case "dart":
-        return "dart";
-      case "sh":
-        return "shell";
       case "html":
         return "html";
       case "css":
         return "css";
       case "json":
         return "json";
-      case "md":
-        return "markdown";
-      case "xml":
-        return "xml";
-      case "yml":
-      case "yaml":
-        return "yaml";
       default:
-        return "plaintext";
+        return "javascript";
     }
-  };
-
-  // Run code (real backend integration)
-  const handleRun = async () => {
-    setOutput("Running...\n");
-    setMessage("");
-    try {
-      const res = await axios.post(
-        "/api/execute",
-        {
-          code,
-          language: getMonacoLanguage(activeFile.name),
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      setOutput(res.data.output || res.data.result || "");
-      setMessage("Code executed successfully");
-    } catch (err) {
-      setOutput("Error: " + (err.response?.data?.error || err.message));
-      setMessage("Error running code");
-    }
-    setTimeout(() => setMessage(""), 2500);
-  };
-
-  // const handleGrantAccess = (participantId, grant) => {
-  //   socket.emit("grant_access", {
-  //     roomId: id,
-  //     userId: participantId,
-  //     canEdit: grant,
-  //   });
-  //   setMessage("Access updated!");
-  // };
+  }
 
   if (!room) return <div className="text-white">Loading...</div>;
 
   return (
     <div className="min-h-screen bg-[#0d1117] text-[#c9d1d9] flex flex-col">
-      {/* VS Code style top bar (optional) */}
       <div className="bg-[#161b22] h-8 flex items-center px-4 border-b border-[#21262d] text-xs font-mono text-[#58a6ff]">
         <span className="font-bold text-[#58a6ff]">●</span>
         <span className="ml-2">
           StudentCollab - {activeFile.name} - {room.roomId}
         </span>
       </div>
+
       <div className="flex flex-1 min-h-0">
         <VSCodeSidebar />
-        {/* File explorer */}
+
         <div className="w-64 bg-[#161b22] border-r border-[#21262d] h-full flex flex-col">
-          {/* VS Code style explorer header with actions */}
-          <div className="flex items-center justify-between px-2 py-1 border-b border-[#21262d] h-8">
-            <span className="text-xs font-semibold text-[#8b949e] tracking-widest select-none">
-              EXPLORER
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                className="p-0.5 rounded hover:bg-[#21262d] flex items-center"
-                title="New File"
-                style={{ lineHeight: 0, width: 22, height: 22 }}
-                onClick={() => handleAddFile(files[0])}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect
-                    x="3"
-                    y="3"
-                    width="10"
-                    height="10"
-                    rx="2"
-                    fill="#4FC3F7"
-                  />
-                  <rect x="5" y="7" width="6" height="2" rx="1" fill="#fff" />
-                </svg>
-              </button>
-              <button
-                className="p-0.5 rounded hover:bg-[#21262d] flex items-center"
-                title="New Folder"
-                style={{ lineHeight: 0, width: 22, height: 22 }}
-                onClick={() => handleAddFolder(files[0])}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect
-                    x="2"
-                    y="5"
-                    width="12"
-                    height="7"
-                    rx="1.5"
-                    fill="#FFD700"
-                  />
-                  <rect
-                    x="2"
-                    y="4"
-                    width="5"
-                    height="2"
-                    rx="1"
-                    fill="#FFE066"
-                  />
-                </svg>
-              </button>
-            </div>
+          <div className="px-3 py-3 border-b border-[#21262d]">
+            {id === "new" ? (
+              <div className="flex flex-col gap-2">
+                <div className="text-xs text-[#8b949e]">Room code</div>
+                <div className="font-mono text-sm bg-[#0b1220] px-2 py-1 rounded select-all">
+                  {generatedRoomId}
+                </div>
+                <div className="flex gap-2 mt-2">
+                  <button
+                    onClick={createRoom}
+                    className="px-2 py-1 bg-[#238636] rounded text-xs"
+                  >
+                    Create Room
+                  </button>
+                  <button
+                    onClick={() =>
+                      setGeneratedRoomId(
+                        Math.random().toString(36).substr(2, 6).toUpperCase()
+                      )
+                    }
+                    className="px-2 py-1 bg-[#21262d] rounded text-xs"
+                  >
+                    Regenerate
+                  </button>
+                </div>
+                <div className="mt-3 border-t pt-2">
+                  <div className="text-xs text-[#8b949e]">Or Join a room</div>
+                  <div className="flex gap-2 mt-2">
+                    <input
+                      value={joinInput}
+                      onChange={(e) => setJoinInput(e.target.value)}
+                      className="flex-1 bg-[#0b1220] px-2 py-1 rounded text-sm"
+                      placeholder="Enter room code"
+                    />
+                    <button
+                      onClick={() => joinRoomById(joinInput.trim())}
+                      className="px-2 py-1 bg-[#0366d6] rounded text-xs"
+                    >
+                      Join
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="text-xs text-[#8b949e]">Room ID</div>
+                <div className="font-mono text-sm bg-[#0b1220] px-2 py-1 rounded select-all">
+                  {room.roomId}
+                </div>
+                <div className="text-xs text-[#8b949e] mt-2">Participants</div>
+                <div className="mt-2 space-y-2">
+                  {participants.map((p) => (
+                    <div
+                      key={p._id || p}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <img
+                          src={p.profilePic || "/default-avatar.svg"}
+                          alt="u"
+                          className="w-6 h-6 rounded-full"
+                        />
+                        <div className="text-sm">{p.username || p}</div>
+                        {onlineUsers.has(String(p._id || p)) && (
+                          <span className="ml-2 text-xs text-green-400">●</span>
+                        )}
+                      </div>
+                      {String(room.adminId) ===
+                      String(user._id || user.userId) ? (
+                        <div>
+                          <button
+                            onClick={() =>
+                              handleGrantAccess(
+                                p._id || p,
+                                !room.access?.find(
+                                  (a) => String(a.userId) === String(p._id || p)
+                                )?.canEdit
+                              )
+                            }
+                            className="text-xs px-2 py-1 rounded bg-[#21262d]"
+                          >
+                            Toggle
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+
           <div className="flex-1 overflow-y-auto px-2 py-2">
             <FileNode
               node={files[0]}
@@ -393,15 +448,13 @@ const Room = () => {
             />
           </div>
         </div>
-        {/* Main editor area */}
+
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Tab bar */}
           <div className="flex items-center h-8 bg-[#161b22] border-b border-[#21262d] px-2 text-xs">
             <span className="px-2 py-1 bg-[#0d1117] rounded-t text-[#e3b341] font-mono border border-[#21262d] border-b-0">
               {activeFile.name}
             </span>
             <div className="flex-1" />
-            {/* Language is now inferred from file extension, no dropdown */}
             <button
               className="ml-2 bg-[#238636] hover:bg-[#2ea043] px-3 py-1 rounded text-xs font-bold text-white border border-[#21262d]"
               onClick={handleRun}
@@ -409,46 +462,20 @@ const Room = () => {
               Run ▶
             </button>
           </div>
-          {/* Editor */}
+
           <div className="flex-1 min-h-0 border-b border-[#21262d] bg-[#0d1117]">
             <Editor
               height="100%"
               language={getMonacoLanguage(activeFile.name)}
               value={code}
-              onChange={(val) => {
-                // HTML boilerplate expansion: if editing .html and user types ! + Enter, insert boilerplate
-                if (
-                  getMonacoLanguage(activeFile.name) === "html" &&
-                  val.endsWith("!\n")
-                ) {
-                  const boilerplate = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>Document</title>\n</head>\n<body>\n  \n</body>\n</html>`;
-                  setCode(boilerplate);
-                  // Also update file content in state
-                  setFiles((prev) => {
-                    const update = (nodes) =>
-                      nodes.map((n) =>
-                        n.id === activeFile.id && n.type === "file"
-                          ? { ...n, content: boilerplate }
-                          : n.type === "folder" && n.children
-                          ? { ...n, children: update(n.children) }
-                          : n
-                      );
-                    return update(prev);
-                  });
-                  return;
-                }
-                handleCodeChange(val);
-              }}
+              onChange={(val) => handleCodeChange(val || "")}
               theme="vs-dark"
               options={{
                 readOnly: !canEdit,
                 fontSize: 16,
                 minimap: { enabled: false },
-                theme: "vs-dark",
                 scrollbar: { vertical: "auto" },
                 lineNumbers: "on",
-                fontFamily:
-                  'Fira Mono, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
                 padding: { top: 8 },
                 wordWrap: "on",
                 renderLineHighlight: "all",
@@ -458,13 +485,14 @@ const Room = () => {
               }}
             />
           </div>
-          {/* Terminal */}
+
           <div className="bg-[#161b22] border-t border-[#21262d]">
             <div className="h-7 flex items-center px-3 text-xs text-[#8b949e] border-b border-[#21262d] font-mono tracking-widest">
               TERMINAL
             </div>
             <Terminal output={output} />
           </div>
+
           {message && (
             <div className="mt-2 text-green-400 transition-all duration-300 font-mono px-4 py-2 bg-[#21262d] rounded shadow-lg max-w-xs">
               {message}
@@ -472,6 +500,7 @@ const Room = () => {
           )}
         </div>
       </div>
+
       <VSCodeStatusbar />
     </div>
   );

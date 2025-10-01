@@ -23,7 +23,8 @@ const Login = () => {
   };
 
   const handleGoogle = () => {
-    window.location.href = "http://localhost:5000/api/auth/google";
+    const API_BASE = import.meta.env.VITE_API || "http://localhost:5000";
+    window.location.href = `${API_BASE}/api/auth/google`;
   };
 
   return (
