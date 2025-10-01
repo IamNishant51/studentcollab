@@ -43,7 +43,9 @@ const Room = () => {
   const [onlineUsers, setOnlineUsers] = useState(new Set());
   const [message, setMessage] = useState("");
   const [output, setOutput] = useState("");
-  const isAdmin = String(room?.adminId) === String(user._id || user.userId);
+  const adminIdStr = String(room?.adminId?._id || room?.adminId || "");
+  const currentUserIdStr = String(user._id || user.userId || "");
+  const isAdmin = adminIdStr && adminIdStr === currentUserIdStr;
 
   const [files, setFiles] = useState([
     {
@@ -66,8 +68,14 @@ const Room = () => {
   }, []);
 
   useEffect(() => {
+    if (!token) return;
+    // send token in auth and query to maximize compatibility with server
     socket.auth = { token };
-    const onConnectError = () => {};
+    socket.io.opts.query = { token };
+    const onConnectError = () => {
+      setMessage("Realtime connection failed. Retrying...");
+      setTimeout(() => setMessage(""), 2000);
+    };
     const onConnect = () => {
       if (id && id !== "new") socket.emit("join_room", { roomId: id });
     };
@@ -115,6 +123,9 @@ const Room = () => {
     const onCode = ({ code: newCode }) => {
       setCode(newCode);
     };
+    const onRunOutput = ({ output: out }) => {
+      setOutput(out && out.length ? out : "(no output)\nExecution finished.");
+    };
     const onAccess = ({ userId, canEdit: newCanEdit }) => {
       if (String(userId) === String(user._id || user.userId))
         setCanEdit(newCanEdit);
@@ -143,6 +154,7 @@ const Room = () => {
     };
 
     socket.on("code_update", onCode);
+  socket.on("run_output", onRunOutput);
     socket.on("access_updated", onAccess);
     socket.on("user_joined", onUserJoined);
     socket.on("user_online", onUserOnline);
@@ -151,6 +163,7 @@ const Room = () => {
 
     return () => {
       socket.off("code_update", onCode);
+      socket.off("run_output", onRunOutput);
       socket.off("access_updated", onAccess);
       socket.off("user_joined", onUserJoined);
       socket.off("user_online", onUserOnline);
@@ -373,7 +386,7 @@ const Room = () => {
       setOutput("Running...");
       const res = await axios.post(
         `/api/execute`,
-        { code, language },
+        { code, language, roomId: id },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const out = res.data?.output ?? "";
@@ -421,6 +434,9 @@ const Room = () => {
             Room: {id}
           </span>
         )}
+        <span className="ml-2 px-2 py-1 bg-[#161b22] rounded text-[#e3b341] font-mono border border-[#21262d]" title="Room admin">
+          Admin: {room?.adminId?.username || (isAdmin ? (user.username || "You") : "")}
+        </span>
         <div className="flex-1" />
         {id && id !== "new" && (
           <button
@@ -485,9 +501,31 @@ const Room = () => {
                 <div className="font-mono text-sm bg-[#0b1220] px-2 py-1 rounded select-all">
                   {room.roomId}
                 </div>
+                {/* Admin section */}
+                <div className="text-xs text-[#8b949e] mt-3">Admin</div>
+                <div className="mt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <img
+                        src={room?.adminId?.profilePic || "/default-avatar.svg"}
+                        alt="admin"
+                        className="w-6 h-6 rounded-full"
+                      />
+                      <div className="text-sm">
+                        {room?.adminId?.username || (isAdmin ? (user.username || "You") : "Admin")}
+                      </div>
+                      {isAdmin && (
+                        <span className="ml-2 text-xs text-[#8b949e]">(You)</span>
+                      )}
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-[#21262d] text-[#e3b341] border border-[#30363d]">ADMIN</span>
+                  </div>
+                </div>
                 <div className="text-xs text-[#8b949e] mt-2">Participants</div>
                 <div className="mt-2 space-y-2">
-                  {participants.map((p) => {
+                  {participants
+                    .filter((p) => String(p?._id || p) !== adminIdStr)
+                    .map((p) => {
                     const pid = p._id || p;
                     const canEditEntry = room.access?.find(
                       (a) => String(a.userId) === String(pid)
@@ -558,69 +596,6 @@ const Room = () => {
                     </button>
                   </div>
                 )}
-                <div className="text-xs text-[#8b949e] mt-2">Participants</div>
-                <div className="mt-2 space-y-2">
-                  {participants.map((p) => {
-                    const pid = p._id || p;
-                    const canEditEntry = room.access?.find(
-                      (a) => String(a.userId) === String(pid)
-                    );
-                    const canEditVal = !!canEditEntry?.canEdit;
-                    return (
-                      <div
-                        key={pid}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <img
-                            src={p.profilePic || "/default-avatar.svg"}
-                            alt="u"
-                            className="w-6 h-6 rounded-full"
-                          />
-                          <div className="text-sm">{p.username || p}</div>
-                          {onlineUsers.has(String(pid)) && (
-                            <span className="ml-2 text-xs text-green-400">
-                              ●
-                            </span>
-                          )}
-                          {String(pid) === String(user._id || user.userId) && (
-                            <span className="ml-2 text-xs text-[#8b949e]">
-                              (You)
-                            </span>
-                          )}
-                        </div>
-                        {String(room.adminId) ===
-                        String(user._id || user.userId) ? (
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() =>
-                                handleGrantAccess(pid, !canEditVal)
-                              }
-                              className="text-xs px-2 py-1 rounded bg-[#21262d]"
-                              title={
-                                canEditVal
-                                  ? "Revoke edit access"
-                                  : "Grant edit access"
-                              }
-                            >
-                              {canEditVal ? "Revoke" : "Grant"}
-                            </button>
-                            {String(pid) !==
-                              String(user._id || user.userId) && (
-                              <button
-                                onClick={() => handleRemoveParticipant(pid)}
-                                className="text-xs px-2 py-1 rounded bg-[#d73a49]"
-                                title="Remove from room"
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
             )}
           </div>
