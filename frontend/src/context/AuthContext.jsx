@@ -20,36 +20,17 @@ export const AuthProvider = ({ children }) => {
     const fetchProfile = async (userId) => {
       try {
         setLoading(true);
-        console.log(
-          "[AuthContext] Fetching user profile for userId:",
-          userId,
-          "with token:",
-          token
-        );
         const res = await axios.get(`/api/auth/users/${userId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        console.log(
-          "[AuthContext] User profile fetch response:",
-          res.status,
-          res.data
-        );
         setUser({
           ...res.data,
           userId: res.data._id,
           username: res.data.username || res.data.name || "",
           token,
         });
-      } catch (err) {
-        if (err.response) {
-          console.error(
-            "[AuthContext] Failed to fetch user profile:",
-            err.response.status,
-            err.response.data
-          );
-        } else {
-          console.error("[AuthContext] Failed to fetch user profile:", err);
-        }
+      } catch {
+        // silently ignore errors, set user null
         setUser(null);
       } finally {
         setLoading(false);
@@ -58,15 +39,13 @@ export const AuthProvider = ({ children }) => {
     if (token) {
       try {
         const decoded = jwtDecode(token);
-        console.log("[AuthContext] Decoded token:", decoded);
         if (decoded.userId) {
           fetchProfile(decoded.userId);
         } else {
           setUser({ ...decoded, token });
           setLoading(false);
         }
-      } catch (err) {
-        console.error("[AuthContext] Failed to decode token:", err);
+      } catch {
         setUser(null);
         setLoading(false);
       }

@@ -67,9 +67,7 @@ const Room = () => {
 
   useEffect(() => {
     socket.auth = { token };
-    const onConnectError = (err) => {
-      console.error("socket connect_error:", err?.message || err);
-    };
+    const onConnectError = () => {};
     const onConnect = () => {
       if (id && id !== "new") socket.emit("join_room", { roomId: id });
     };
@@ -98,7 +96,7 @@ const Room = () => {
           );
           setCanEdit(access?.canEdit || false);
         })
-        .catch(console.error);
+        .catch(() => {});
     } else if (id === "new") {
       setRoom({
         roomId: "new",
@@ -115,7 +113,6 @@ const Room = () => {
 
   useEffect(() => {
     const onCode = ({ code: newCode }) => {
-      console.log("[socket] code_update received", newCode?.slice(0, 80));
       setCode(newCode);
     };
     const onAccess = ({ userId, canEdit: newCanEdit }) => {
@@ -172,13 +169,12 @@ const Room = () => {
         setRoom(res.data);
         setParticipants(res.data.participants || []);
       })
-      .catch(console.error);
+      .catch(() => {});
   }
 
   function handleCodeChange(value) {
     setCode(value);
     if (canEdit && id && id !== "new") {
-      console.log("[socket] emitting code_update", id);
       socket.emit("code_update", { roomId: id, code: value });
     }
     setFiles((prev) => {
@@ -203,7 +199,6 @@ const Room = () => {
       );
       navigate(`/room/${res.data.roomId}`);
     } catch (err) {
-      console.error("createRoom error:", err.response || err.message || err);
       const serverMsg =
         err?.response?.data?.message || err?.response?.statusText;
       let userMsg = serverMsg || "Failed to create room. Try again.";
@@ -231,7 +226,6 @@ const Room = () => {
       );
       navigate(`/room/${roomIdToJoin}`);
     } catch (err) {
-      console.error("joinRoomById error:", err.response || err.message || err);
       const serverMsg =
         err?.response?.data?.message || err?.response?.statusText;
       let userMsg =
@@ -274,7 +268,6 @@ const Room = () => {
       );
       refreshRoom();
     } catch (err) {
-      console.error("removeParticipant error:", err.response || err);
       setMessage(
         err?.response?.data?.message || "Failed to remove participant"
       );

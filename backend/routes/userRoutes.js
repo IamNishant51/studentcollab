@@ -5,11 +5,8 @@ const userController = require("../controllers/userController");
 
 // User search by username or email (must be before /:id route)
 router.get("/search", auth, async (req, res) => {
-  console.log("[UserSearch] /api/users/search route HIT");
   try {
-    console.log("[UserSearch] req.user:", req.user);
     if (!req.user || !req.user._id) {
-      console.error("[UserSearch] No req.user or req.user._id");
       return res
         .status(401)
         .json({ message: "Unauthorized: user not found in request" });
@@ -30,7 +27,6 @@ router.get("/search", auth, async (req, res) => {
       .select("_id username email profilePic");
     res.json({ users });
   } catch (err) {
-    console.error("[UserSearch] Error:", err);
     res.status(500).json({ message: err.message });
   }
 });

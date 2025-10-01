@@ -28,8 +28,8 @@ export default function UserMessages({ user, open, onClose, chatId }) {
   const scrollToBottom = () => {
     try {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    } catch (err) {
-      console.warn("scrollToBottom failed", err);
+    } catch {
+      void 0;
     }
   };
 
@@ -51,8 +51,8 @@ export default function UserMessages({ user, open, onClose, chatId }) {
           markRead(m._id);
         }
       });
-    } catch (err) {
-      console.error(err);
+    } catch {
+      void 0;
     } finally {
       setLoading(false);
     }
@@ -76,8 +76,8 @@ export default function UserMessages({ user, open, onClose, chatId }) {
       setMessages((prev) => [...prev, msg]);
       setInput("");
       setReplyTo(null);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      void 0;
     } finally {
       setSending(false);
     }
@@ -94,8 +94,8 @@ export default function UserMessages({ user, open, onClose, chatId }) {
           method: "DELETE",
           headers: { Authorization: `Bearer ${token}` },
         });
-      } catch (err) {
-        console.error("Delete failed", err);
+      } catch {
+        void 0;
       }
     }, 6000);
     setPendingDeletes((p) => [...p, { id, timeout, msg }]);
@@ -125,8 +125,8 @@ export default function UserMessages({ user, open, onClose, chatId }) {
         const updated = await res.json();
         setMessages((prev) => prev.map((m) => (m._id === id ? updated : m)));
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      void 0;
     }
   }
 
@@ -140,8 +140,8 @@ export default function UserMessages({ user, open, onClose, chatId }) {
         const updated = await res.json();
         setMessages((prev) => prev.map((m) => (m._id === id ? updated : m)));
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      void 0;
     }
   }
 

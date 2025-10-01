@@ -74,10 +74,8 @@ io.use(async (socket, next) => {
 });
 
 io.on("connection", (socket) => {
-  console.log("[socket] connected:", String(socket.user?._id || "unknown"));
   // Join room
   socket.on("join_room", async ({ roomId }) => {
-    console.log("[socket] join_room", roomId, "by", String(socket.user?._id));
     socket.join(roomId);
     socket.to(roomId).emit("user_joined", { userId: socket.user._id });
   });
@@ -111,12 +109,6 @@ io.on("connection", (socket) => {
 
   // Code update (collaborative editor)
   socket.on("code_update", async ({ roomId, code }) => {
-    console.log(
-      "[socket] code_update",
-      roomId,
-      "from",
-      String(socket.user?._id)
-    );
     const room = await Room.findOne({ roomId });
     if (room) {
       room.currentCode = code;
@@ -143,10 +135,6 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    console.log(
-      "[socket] disconnected:",
-      String(socket.user?._id || "unknown")
-    );
     // Remove socket from onlineUsers
     const userId = String(socket.user._id);
     const sockets = onlineUsers.get(userId);
@@ -163,4 +151,4 @@ io.on("connection", (socket) => {
 });
 
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+server.listen(PORT);

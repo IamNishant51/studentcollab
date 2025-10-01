@@ -35,7 +35,7 @@ const Chat = () => {
         headers: { Authorization: `Bearer ${token}` },
       })
       .then((res) => setMessages(res.data || []))
-      .catch((err) => console.error(err));
+      .catch(() => {});
   }, [activeChat, token]);
 
   useEffect(() => {
@@ -76,7 +76,7 @@ const Chat = () => {
         headers: { Authorization: `Bearer ${token}` },
       })
       .then((res) => setChats(res.data || []))
-      .catch((err) => console.error(err));
+      .catch(() => {});
   }, [token]);
 
   useEffect(() => {
@@ -97,8 +97,8 @@ const Chat = () => {
               {},
               { headers: { Authorization: `Bearer ${token}` } }
             );
-          } catch (err) {
-            console.error("Failed marking read:", err);
+          } catch {
+            void 0;
           }
         }
       }
@@ -126,8 +126,8 @@ const Chat = () => {
       setInput("");
       setReplyTo(null);
       socket.emit("stop_typing", { roomId: activeChat._id });
-    } catch (err) {
-      console.error("Failed to send message:", err);
+    } catch {
+      void 0;
     }
   };
 
@@ -159,8 +159,8 @@ const Chat = () => {
       });
       setMessages((prev) => [...prev, res.data]);
       setReplyTo(null);
-    } catch (err) {
-      console.error("Upload failed", err);
+    } catch {
+      void 0;
     }
   };
 
@@ -174,8 +174,8 @@ const Chat = () => {
       );
       const updated = res.data;
       setMessages((prev) => prev.map((m) => (m._id === id ? updated : m)));
-    } catch (err) {
-      console.error("Add reaction failed", err);
+    } catch {
+      void 0;
     }
   };
 
@@ -186,8 +186,8 @@ const Chat = () => {
       });
       const updated = res.data;
       setMessages((prev) => prev.map((m) => (m._id === id ? updated : m)));
-    } catch (err) {
-      console.error("Remove reaction failed", err);
+    } catch {
+      void 0;
     }
   };
 
@@ -204,8 +204,8 @@ const Chat = () => {
         });
         setPendingDeletes((p) => p.filter((pd) => pd.id !== id));
         setUndoToast(null);
-      } catch (err) {
-        console.error("Delete failed", err);
+      } catch {
+        void 0;
       }
     }, 6000); // 6s to undo
     setPendingDeletes((p) => [...p, { id, timeout, msg }]);
